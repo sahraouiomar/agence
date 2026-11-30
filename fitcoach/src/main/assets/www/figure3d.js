@@ -197,15 +197,15 @@
       // torso frame: Y = spine, Z = front, X = lateral
       const Y = d, Z = n, X = norm(cross(Y, Z));
       const tl = Math.hypot(...vsub(J.shC, J.hipC)) + 3;
-      placeBasis(B.torso, vadd(J.hipC, vmul(Y, -3)), V(X), V(Y), V(Z), female ? 9.4 : 10.4, tl, female ? 6.6 : 6.9);
+      placeBasis(B.torso, vadd(J.hipC, vmul(Y, -3)), V(X), V(Y), V(Z), female ? 10.2 : 11.6, tl, female ? 6.4 : 6.8);
       placeBasis(B.pelvis, vadd(J.hipC, vmul(Y, 1)), V(X), V(Y), V(Z), female ? 9.6 : 8.9, 6.4, 6.6);
       placeSeg(B.neck, J.shC, J.neck);
-      placeSph(B.head, J.head, 7.6);
-      placeBasis(B.hair, vadd(vadd(J.head, vmul(Y, 0.6)), vmul(Z, -0.8)), V(X), V(norm(vadd(vmul(Y, 0.75), vmul(Z, -0.65)))), V(norm(vadd(vmul(Y, 0.65), vmul(Z, 0.75)))), 8, 8, 8);
-      const eye = (sgn) => vadd(vadd(vadd(J.head, vmul(Z, 6.7)), vmul(Y, 1)), vmul(X, sgn * 2.6));
-      placeSph(B.eyeA, eye(1), 0.95); placeSph(B.eyeB, eye(-1), 0.95);
-      placeSph(B.nose, vadd(vadd(J.head, vmul(Z, 7.6)), vmul(Y, -0.8)), 1.3);
-      if (female) placeSph(B.pony, vadd(vadd(J.head, vmul(Z, -8)), vmul(Y, 1.5)), 3.5);
+      placeSph(B.head, J.head, 6.6);
+      placeBasis(B.hair, vadd(vadd(J.head, vmul(Y, 0.6)), vmul(Z, -0.8)), V(X), V(norm(vadd(vmul(Y, 0.75), vmul(Z, -0.65)))), V(norm(vadd(vmul(Y, 0.65), vmul(Z, 0.75)))), 6.95, 6.95, 6.95);
+      const eye = (sgn) => vadd(vadd(vadd(J.head, vmul(Z, 5.8)), vmul(Y, 0.9)), vmul(X, sgn * 2.3));
+      placeSph(B.eyeA, eye(1), 0.85); placeSph(B.eyeB, eye(-1), 0.85);
+      placeSph(B.nose, vadd(vadd(J.head, vmul(Z, 6.6)), vmul(Y, -0.8)), 1.15);
+      if (female) placeSph(B.pony, vadd(vadd(J.head, vmul(Z, -7)), vmul(Y, 1.3)), 3.1);
       // torso glow
       for (const [g, t, dep, rx, ry, spread] of [['chest', 0.76, 6.8, 5.6, 4, 4.6], ['abs', 0.36, 5.6, 4.6, 7, 2.4], ['back', 0.6, -6.2, 6.5, 8, 4.8], ['lowerback', 0.2, -5.6, 3.8, 5, 2.6], ['traps', 0.95, -4.5, 4.8, 3.2, 4.2], ['glutes', -0.02, -5.6, 4.6, 4.4, 3.8]]) {
         const w = want(g); if (!w) continue;
@@ -217,7 +217,7 @@
       // barbell / bar handles across both hands
       if (ex.tool === 'bb' || ex.handle === 'bar' || ex.handle === 'rope') {
         const c = vlerp(J.wrN, J.wrF, 0.5);
-        const half = ex.tool === 'bb' ? 36 : 14;
+        const half = ex.tool === 'bb' ? 36 : ex.handleW || 14;
         placeSeg(dynMesh(tcyl(1.2, 1.2), mat.bar), [c[0], c[1], -half], [c[0], c[1], half]);
         if (ex.tool === 'bb') for (const sgn of [-1, 1]) { disc([c[0], c[1], sgn * 23], ex.plate || 11, 'z', mat.plate); disc([c[0], c[1], sgn * 26.5], ex.plate || 11, 'z', mat.plate); }
       }

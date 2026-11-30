@@ -11,8 +11,8 @@ android {
         applicationId = "tn.fitcoach.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "4.0"
+        versionCode = 5
+        versionName = "4.1"
     }
 
     // One APK per processor type keeps each download small (the native AI libraries are big).

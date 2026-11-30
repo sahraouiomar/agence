@@ -63,6 +63,7 @@
       ],
       tip: S('Trop dur ? Faites-les sur les genoux ou les mains sur un banc.', 'Too hard? Do them on your knees or with hands on a bench.', 'صعب؟ ابدأ على الركبتين أو باليدين على كرسي.'),
       anchor: { p: 'ankle', x: 40, y: 3 },
+      fit: [{ p: 'body', a: 'wrN', b: 'toeN' }],
       frames: [{ t: 23, l: -157, s: -157, a: -90, f: -90 }, { t: 7, l: -173, s: -173, a: 164, f: -90 }],
     },
     {
@@ -75,7 +76,8 @@
       ],
       mistakes: [S('Tête qui avance vers le banc.', 'Poking the head forward.', 'مدّ الرأس للأمام.'), S('Fesses en l\'air.', 'Hips piked up.', 'رفع المؤخرة للأعلى.')],
       tip: S('Parfait pour débuter : plus le support est haut, plus c\'est facile.', 'Great for beginners: the higher the support, the easier.', 'ممتاز للمبتدئ: كلما ارتفع السند كان أسهل.'),
-      anchor: { p: 'ankle', x: 30, y: 3 }, bench: [78, 112, 25],
+      anchor: { p: 'toe', x: 12, y: -2.5 }, bench: [78, 112, 25],
+      fit: [{ p: 'body', j: 'wrN', y: 26 }],
       frames: [{ t: 44.7, l: -135.3, s: -135.3, a: -90, f: -90 }, { t: 25.6, l: -154.4, s: -154.4, a: 164, f: -90 }],
     },
     {
@@ -90,7 +92,7 @@
       mistakes: [S('Faire rebondir la barre sur la poitrine.', 'Bouncing the bar off the chest.', 'ارتداد البار على الصدر.'), S('Fesses qui décollent du banc.', 'Hips lifting off the bench.', 'رفع المؤخرة عن البنك.'), S('Poignets cassés vers l\'arrière.', 'Bent-back wrists.', 'ثني المعصم للخلف.')],
       tip: S('Utilisez toujours un partenaire (pareur) pour les charges lourdes.', 'Always use a spotter for heavy sets.', 'استعمل دائمًا شريكًا يساعدك في الأوزان الثقيلة.'),
       anchor: { p: 'hip', x: 95, y: 30 }, bench: [40, 110, 26], tool: 'bb',
-      frames: [{ t: 180, l: -20, s: -90, a: 90, f: 90 }, { t: 180, l: -20, s: -90, a: -100, f: 80 }],
+      frames: [{ t: 180, l: -20, s: -90, a: 90, f: 90, ah: 70 }, { t: 180, l: -20, s: -90, a: -20, f: 90, ah: 70 }],
     },
     // ---------------- BACK ----------------
     {
@@ -105,7 +107,7 @@
       mistakes: [S('Se balancer (kipping) pour tricher.', 'Swinging (kipping) to cheat.', 'التأرجح بالجسم للغش.'), S('Demi-répétitions.', 'Half reps.', 'حركات ناقصة.')],
       tip: S('Débutant : commencez par des tractions négatives (descente lente 5 s) ou avec un élastique.', 'Beginner: start with slow negatives (5 s down) or a band.', 'للمبتدئ: ابدأ بالنزول البطيء (5 ثوانٍ) أو باستعمال مطاط مساعد.'),
       anchor: { p: 'wrist', x: 100, y: 135 }, tool: 'bar',
-      frames: [{ t: 90, l: -95, s: -85, a: 90, f: 90 }, { t: 90, l: -95, s: -85, a: -45, f: 120 }],
+      frames: [{ t: 90, l: -95, s: -85, a: 90, f: 90 }, { t: 88, l: -100, s: -80, a: -55, f: 80 }],
     },
     {
       id: 'db_row', group: 'back', second: ['biceps', 'shoulders'], equip: ['dumbbell'], level: 1,
@@ -146,7 +148,7 @@
       mistakes: [S('Cambrer le bas du dos.', 'Arching the lower back.', 'تقويس أسفل الظهر.'), S('Ne pas tendre les bras en haut.', 'Not locking out at the top.', 'عدم مد الذراعين كاملًا في الأعلى.')],
       tip: S('Assis avec dossier si votre dos se cambre trop.', 'Do it seated with back support if your back arches.', 'نفّذه جالسًا مع مسند ظهر إذا كان ظهرك يتقوّس.'),
       anchor: { p: 'ankle', x: 100, y: 0 }, tool: 'db',
-      frames: [{ t: 90, l: -90, s: -90, a: -80, f: 95 }, { t: 90, l: -90, s: -90, a: 90, f: 90 }],
+      frames: [{ t: 90, l: -90, s: -90, a: -8, f: 90, ah: 62 }, { t: 90, l: -90, s: -90, a: 90, f: 90, ah: 62 }],
     },
     {
       id: 'lateral_raise', group: 'shoulders', second: [], equip: ['dumbbell'], level: 1, view: 'front',
@@ -185,7 +187,7 @@
       mistakes: [S('Balancer le buste.', 'Swinging the torso.', 'تأرجح الجذع.'), S('Coudes qui avancent.', 'Elbows drifting forward.', 'تقدّم المرفقين للأمام.')],
       tip: S('La descente lente (2–3 s) est aussi importante que la montée.', 'The slow lowering (2–3 s) matters as much as the lift.', 'النزول البطيء (2–3 ثوانٍ) مهم مثل الصعود.'),
       anchor: { p: 'ankle', x: 100, y: 0 }, tool: 'db',
-      frames: [{ t: 90, l: -90, s: -90, a: -90, f: -88 }, { t: 90, l: -90, s: -90, a: -95, f: 95 }],
+      frames: [{ t: 90, l: -90, s: -90, a: -92, f: -88 }, { t: 90, l: -90, s: -90, a: -86, f: 50 }],
     },
     {
       id: 'hammer_curl', group: 'biceps', second: [], equip: ['dumbbell'], level: 0, analyzer: 'curl',
@@ -198,7 +200,7 @@
       mistakes: [S('Élan du dos.', 'Using back momentum.', 'استعمال دفع الظهر.')],
       tip: S('Travaille aussi l\'avant-bras (brachioradial).', 'Also trains the forearm (brachioradialis).', 'يقوّي الساعد أيضًا.'),
       anchor: { p: 'ankle', x: 100, y: 0 }, tool: 'db',
-      frames: [{ t: 90, l: -90, s: -90, a: -90, f: -88 }, { t: 90, l: -90, s: -90, a: -95, f: 95 }],
+      frames: [{ t: 90, l: -90, s: -90, a: -92, f: -88 }, { t: 90, l: -90, s: -90, a: -86, f: 50 }],
     },
     // ---------------- TRICEPS ----------------
     {
@@ -212,7 +214,7 @@
       mistakes: [S('Descendre trop bas (épaules).', 'Going too deep (shoulder strain).', 'النزول كثيرًا (يضر الكتف).'), S('Coudes qui s\'écartent.', 'Elbows flaring out.', 'تباعد المرفقين.')],
       tip: S('Jambes fléchies = plus facile ; tendues = plus dur.', 'Bent legs = easier; straight legs = harder.', 'الركبتان مثنيتان = أسهل، ممدودتان = أصعب.'),
       anchor: { p: 'wrist', x: 70, y: 25 }, bench: [38, 74, 25],
-      frames: [{ t: 90, l: -20, s: -60, a: -90, f: -90 }, { t: 90, l: 12, s: -55, a: -170, f: -52 }],
+      frames: [{ t: 90, l: -20, s: -60, a: -90, f: -90 }, { t: 90, l: 12, s: -55, a: -172, f: -78 }],
     },
     {
       id: 'triceps_ext', group: 'triceps', second: [], equip: ['dumbbell'], level: 1,
@@ -238,6 +240,7 @@
       mistakes: [S('Hanches affaissées.', 'Sagging hips.', 'هبوط الحوض.')],
       tip: S('Sur les genoux si besoin.', 'On your knees if needed.', 'على الركبتين عند الحاجة.'),
       anchor: { p: 'ankle', x: 40, y: 3 },
+      fit: [{ p: 'body', a: 'wrN', b: 'toeN' }],
       frames: [{ t: 23, l: -157, s: -157, a: -90, f: -90 }, { t: 7, l: -173, s: -173, a: 164, f: -90 }],
     },
     // ---------------- ABS ----------------
@@ -252,6 +255,7 @@
       mistakes: [S('Bassin trop bas (creuse le dos).', 'Hips too low (back arches).', 'الحوض منخفض (يتقوّس الظهر).'), S('Fesses trop hautes.', 'Hips too high.', 'المؤخرة مرتفعة جدًا.'), S('Bloquer la respiration.', 'Holding your breath.', 'حبس النفس.')],
       tip: S('Mieux vaut 3 × 30 s parfaites que 2 min mal faites.', '3 × 30 s perfect beats 2 min sloppy.', '3 × 30 ثانية صحيحة أفضل من دقيقتين بشكل خاطئ.'),
       anchor: { p: 'ankle', x: 40, y: 3 },
+      fit: [{ p: 'body', a: 'elN', b: 'toeN' }],
       frames: [{ t: 10.7, l: -169.3, s: -169.3, a: -90, f: 0 }, { t: 11.5, l: -168.5, s: -168.5, a: -90, f: 0 }],
     },
     {

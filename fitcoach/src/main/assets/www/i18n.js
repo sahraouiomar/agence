@@ -451,6 +451,14 @@
     in_prot_ok: ['Protéines : {n} g/jour, objectif atteint.', 'Protein: {n} g/day, goal reached.', 'البروتين: {n} غ يوميًا، تم بلوغ الهدف.'],
     in_prot_low: ['Protéines : {n} g/jour pour un objectif de {g} g.', 'Protein: {n} g/day for a goal of {g} g.', 'البروتين: {n} غ يوميًا والهدف {g} غ.'],
     in_kcal: ['Apport moyen {n} kcal/jour ({d} kcal par rapport à votre objectif).', 'Average intake {n} kcal/day ({d} kcal vs your goal).', 'متوسط المدخول {n} سعرة يوميًا ({d} مقارنة بهدفك).'],
+    // ---- v4.1: technical diagram
+    schema_title: ['Schéma technique', 'Technical diagram', 'المخطط التقني'],
+    position_angle: ['Position · angle', 'Position · angle', 'الوضعية · الزاوية'], measured: ['Mesuré', 'Measured', 'المقاس'], recommended: ['Recommandé', 'Recommended', 'الموصى به'],
+    ang_knee: ['Genou', 'Knee', 'الركبة'], ang_knee2: ['Genou arrière', 'Back knee', 'الركبة الخلفية'], ang_hip: ['Hanche', 'Hip', 'الورك'], ang_elbow: ['Coude', 'Elbow', 'المرفق'],
+    ang_trunk: ['Inclinaison du buste', 'Torso lean', 'ميل الجذع'], ang_shin: ['Inclinaison du tibia', 'Shin angle', 'ميل الساق'], ang_body: ['Alignement du corps', 'Body line', 'استقامة الجسم'],
+    schema_src: ['Valeurs de référence : NSCA, Escamilla 2001, Schoenfeld 2010, McGill (positions sûres pour le dos).', 'Reference values: NSCA, Escamilla 2001, Schoenfeld 2010, McGill (back-safe positions).', 'القيم المرجعية: NSCA وEscamilla 2001 وSchoenfeld 2010 وMcGill.'],
+    schema_generic: ['Angles mesurés sur le modèle : comparez avec votre vidéo grâce au coach caméra.', 'Angles measured on the model: compare with your video using the camera coach.', 'زوايا مقاسة على النموذج: قارنها بفيديوهك عبر مدرب الكاميرا.'],
+    schema_legend: ['Angle intérieur de l\'articulation : 180° = tendu. Buste : 0° = vertical. Vert = dans la zone recommandée.', 'Inner joint angle: 180° = straight. Torso: 0° = upright. Green = within the recommended range.', 'زاوية المفصل الداخلية: 180° = مستقيم. الجذع: 0° = عمودي. الأخضر = ضمن المجال الموصى به.'],
   };
 
   const IDX = { fr: 0, en: 1, ar: 2 };

@@ -18,7 +18,7 @@
       mistakes: [S('Descendre trop vite et rebondir.', 'Dropping fast and bouncing.', 'النزول بسرعة والارتداد.'), S('Omoplates non serrées (épaules exposées).', 'Shoulder blades loose (shoulders exposed).', 'لوحا الكتف غير مضمومين (خطر على الكتف).')],
       tip: S('Plus grande amplitude qu\'à la barre et chaque bras travaille seul : idéal pour corriger un déséquilibre.', 'More range than the barbell and each arm works alone: great to fix imbalances.', 'مدى حركة أكبر من البار وكل ذراع تعمل وحدها: ممتاز لتصحيح عدم التوازن.'),
       anchor: { p: 'hip', x: 95, y: 30 }, bench: [40, 110, 26], tool: 'db',
-      frames: [{ t: 180, l: -20, s: -90, a: 90, f: 90 }, { t: 180, l: -20, s: -90, a: -100, f: 80 }],
+      frames: [{ t: 180, l: -20, s: -90, a: 90, f: 90, ah: 70 }, { t: 180, l: -20, s: -90, a: -20, f: 90, ah: 70 }],
     },
     {
       id: 'dips', group: 'chest', second: ['triceps', 'shoulders'], equip: ['bar'], level: 2,
@@ -44,6 +44,7 @@
       mistakes: [S('Hanches qui tombent.', 'Hips sagging.', 'هبوط الحوض.')],
       tip: S('Cible le haut des pectoraux, comme le développé incliné.', 'Targets the upper chest, like the incline press.', 'يستهدف أعلى الصدر مثل الضغط المائل.'),
       anchor: { p: 'wrist', x: 150, y: 0 }, bench: [48, 92, 25],
+      fit: [{ p: 'body', j: 'toeN', y: 26 }],
       frames: [{ t: 5, l: -175, s: -175, a: -90, f: -90 }, { t: -10.7, l: 169.3, s: 169.3, a: 164, f: -90 }],
     },
     // ---------------- BACK ----------------
@@ -71,7 +72,8 @@
       mistakes: [S('Tirer derrière la nuque.', 'Pulling behind the neck.', 'السحب خلف الرقبة.'), S('Se pencher très en arrière.', 'Leaning far back.', 'الميل كثيرًا للخلف.')],
       tip: S('Alternative aux tractions pour les débutants.', 'Pull-up alternative for beginners.', 'بديل العقلة للمبتدئين.'),
       anchor: { p: 'hip', x: 92, y: 27 }, seat: [70, 108, 24], handle: 'bar', props: [{ b: [54, 61, -3.5, 140, -5, 5], c: 'frame' }, { b: [54, 92, 136, 141, -3, 3], c: 'frame' }, { b: [55, 60, 0, 34, -4.5, 4.5], c: 'stack' }], cables: [{ from: [89, 136, 0], to: 'C' }],
-      frames: [{ t: 95, l: 0, s: -90, a: 92, f: 92 }, { t: 100, l: 0, s: -90, a: -100, f: 80 }],
+      handleW: 30,
+      frames: [{ t: 95, l: 0, s: -90, a: 100, f: 100, ah: 25 }, { t: 100, l: 0, s: -90, a: -60, f: 60, ah: 80 }],
     },
     // ---------------- LOWER BACK ----------------
     {
@@ -152,7 +154,7 @@
       mistakes: [S('Poignets cassés.', 'Bent wrists.', 'ثني المعصمين.')],
       tip: S('Utilisez une charge plus légère qu\'au curl classique.', 'Use a lighter load than a normal curl.', 'استعمل وزنًا أخف من الكيرل العادي.'),
       anchor: { p: 'ankle', x: 100, y: 0 }, tool: 'db',
-      frames: [{ ...STAND, a: -90, f: -88 }, { ...STAND, a: -95, f: 95 }],
+      frames: [{ ...STAND, a: -90, f: -88 }, { ...STAND, a: -86, f: 50 }],
     },
     {
       id: 'dead_hang', group: 'forearms', second: ['back', 'shoulders'], equip: ['bar'], level: 0, hold: true,
@@ -178,7 +180,7 @@
       mistakes: [S('Dos cambré.', 'Arched back.', 'تقوس الظهر.')],
       tip: S('Travaille les 3 faisceaux de l\'épaule.', 'Works all 3 heads of the shoulder.', 'يعمل على رؤوس الكتف الثلاثة.'),
       anchor: { p: 'ankle', x: 100, y: 0 }, tool: 'db',
-      frames: [{ ...STAND, a: -75, f: 100 }, { ...STAND, a: 90, f: 90 }],
+      frames: [{ ...STAND, a: -30, f: 95 }, { ...STAND, a: 90, f: 90 }],
     },
     {
       id: 'front_raise', group: 'shoulders', second: ['chest'], equip: ['dumbbell'], level: 0,
@@ -205,7 +207,7 @@
       mistakes: [S('Demi-répétitions.', 'Half reps.', 'حركات ناقصة.')],
       tip: S('Plus facile que la traction en pronation et excellent pour les biceps.', 'Easier than the overhand pull-up and great for biceps.', 'أسهل من العقلة العادية وممتاز للباي.'),
       anchor: { p: 'wrist', x: 100, y: 135 }, tool: 'bar',
-      frames: [{ t: 90, l: -95, s: -85, a: 90, f: 90 }, { t: 90, l: -95, s: -85, a: -45, f: 120 }],
+      frames: [{ t: 90, l: -95, s: -85, a: 90, f: 90 }, { t: 88, l: -100, s: -80, a: -55, f: 80 }],
     },
     {
       id: 'barbell_curl', group: 'biceps', second: ['forearms'], equip: ['barbell'], level: 1, analyzer: 'curl',
@@ -218,7 +220,7 @@
       mistakes: [S('Donner un coup de reins.', 'Swinging with the hips.', 'الدفع بالحوض.')],
       tip: S('Permet de charger plus lourd qu\'aux haltères.', 'Lets you load heavier than dumbbells.', 'يسمح بوزن أثقل من الدمبل.'),
       anchor: { p: 'ankle', x: 100, y: 0 }, tool: 'bb', plate: 7,
-      frames: [{ ...STAND, a: -90, f: -86 }, { ...STAND, a: -95, f: 95 }],
+      frames: [{ ...STAND, a: -90, f: -86 }, { ...STAND, a: -86, f: 50 }],
     },
     // ---------------- TRICEPS ----------------
     {
@@ -272,6 +274,7 @@
       mistakes: [S('Hanches qui tombent.', 'Hips dropping.', 'نزول الحوض.')],
       tip: S('Genoux au sol pour la version facile.', 'Knees down for the easy version.', 'الركبتان على الأرض للنسخة السهلة.'),
       anchor: { p: 'ankle', x: 40, y: 3 },
+      fit: [{ p: 'body', a: 'elN', b: 'toeN' }],
       frames: [{ t: 10.7, l: -169.3, s: -169.3, a: -90, f: 0, a2: 90, f2: 90 }, { t: 11.5, l: -168.5, s: -168.5, a: -90, f: 0, a2: 90, f2: 90 }],
     },
     {
@@ -403,7 +406,7 @@
       mistakes: [S('Atterrir jambes tendues.', 'Landing stiff-legged.', 'الهبوط بساقين مستقيمتين.')],
       tip: S('Puissance + cardio. À éviter si les genoux sont douloureux.', 'Power + cardio. Avoid with painful knees.', 'قوة + كارديو. تجنبه إذا كانت الركبة تؤلمك.'),
       anchor: { p: 'ankle', x: 100, y: 0 },
-      frames: [{ t: 55, l: -10, s: -133, a: -140, f: -140 }, { ...STAND, ft: -45, a: 60, f: 70, lift: 12 }],
+      frames: [{ t: 50, l: -12, s: -128, a: -140, f: -140 }, { ...STAND, ft: -45, a: 60, f: 70, lift: 12 }],
     },
     {
       id: 'leg_extension', group: 'quads', second: [], equip: ['machine'], level: 0,
@@ -429,6 +432,7 @@
       mistakes: [S('Dos qui s\'affaisse en planche.', 'Back sagging in the plank.', 'هبوط الظهر في البلانك.')],
       tip: S('Exercice complet pour brûler des calories.', 'A full-body calorie burner.', 'تمرين شامل لحرق السعرات.'),
       anchor: { p: 'ankle', x: 60, y: 1.5 },
+      fit: [{ p: 'body', a: 'wrN', b: 'toeN', frames: [1] }],
       frames: [{ ...STAND, a: 90, f: 90 }, { t: 23, l: -157, s: -157, a: -90, f: -90 }],
     },
     // ---------------- HAMSTRINGS ----------------

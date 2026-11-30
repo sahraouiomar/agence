@@ -5,10 +5,14 @@
 // Key positions (sagittal exercises): angles in degrees, math convention in the side plane
 //   t torso, a/f upper arm & forearm, l/s thigh & shin (near side), a2/f2/l2/s2 far side,
 //   ah / ah2: arm rotated outward around the vertical axis (0 = in the side plane, 90 = to the side),
+//   fh / fh2: forearm turned on its own around the vertical axis (default = ah),
 //   lh / lh2: same for the legs, ft foot angle, up shoulder shrug, lift (jump).
 // Frontal exercises (ex.view === 'front') use a/f/l/s in the frontal plane instead.
 (function () {
-  const L = { T: 34, HEAD: 11, R: 7.6, UA: 18, FA: 17, TH: 24, SH: 23, FT: 8 };
+  // Segment lengths from human anthropometry (Winter, Biomechanics of Human Movement), body height H ≈ 96 units:
+  // trunk hip->shoulder 0.288 H, head centre 0.11 H above the shoulders, upper arm 0.186 H, forearm+hand to grip 0.18 H,
+  // thigh 0.245 H, shank 0.246 H, foot 0.11 H.
+  const L = { T: 28, HEAD: 10.5, R: 6.6, UA: 18, FA: 17, TH: 24, SH: 23, FT: 10 };
   const FLOOR = 132; // svg y of world y = 0
   const GROUND = -3.5; // world y of the ground (soles)
   const rad = (d) => (d * Math.PI) / 180;
@@ -29,7 +33,13 @@
 
   let sex = 'm';
   function setSex(s) { sex = s === 'f' ? 'f' : 'm'; }
-  const footAng = (s) => (s > -150 && s < -30 ? 0 : s + 90);
+  // foot: flat on the floor when the shin points down, along the shin when kneeling / lying (toes pointed),
+  // otherwise perpendicular to the shin (on the toes, e.g. push-up)
+  const footAng = (s) => { const a = ((s % 360) + 540) % 360 - 180; return a > -150 && a < -30 ? 0 : Math.abs(a) >= 150 || Math.abs(a) <= 30 ? a : a + 90; };
+  // how far below each joint the body surface is (sole, knee cap, hand, buttocks…)
+  const RAD = { an: 3.2, toe: 1, kn: 4.3, hip: 6, sh: 5, head: 6.6, wr: 3, el: 3.2, an2: 3.2, toe2: 1, kn2: 4.3, wr2: 3, el2: 3.2 };
+  // exercises done on the floor: the lowest body point rests exactly on the ground
+  const grounded = (ex) => !ex.bench && !ex.seat && !ex.props && !ex.cables && !['bar', 'dipbar', 'lowbar', 'cable'].includes(ex.tool) && (ex.anchor?.y ?? 0) <= 4;
 
   // ------------------------------------------------------------------ skeleton (world, y up)
   function side2D(k) {
@@ -54,7 +64,7 @@
 
   function build(ex, k) {
     const J = {};
-    const SW = sex === 'f' ? 9.5 : 10.5; // shoulder joint half-width
+    const SW = sex === 'f' ? 10.5 : 11.5; // shoulder joint half-width (biacromial 0.259 H)
     const HW = sex === 'f' ? 7.2 : 6.5; // hip joint half-width
     if (ex.view === 'front') {
       const m = (ang) => 180 - ang;
@@ -77,13 +87,19 @@
     const P = side2D(k);
     const an = ex.anchor || { p: 'ankle', x: 100, y: 0 };
     const key = { ankle: 'an', wrist: 'wr', hip: 'hip', toe: 'toe', knee: 'kn', sh: 'sh' }[an.p];
-    const dx = an.x - P[key][0], dy = an.y - P[key][1] + (k.lift || 0);
+    let dy = an.y - P[key][1];
+    if (grounded(ex)) dy = GROUND - Math.min(...Object.keys(RAD).map((j) => P[j][1] - RAD[j]));
+    const dx = an.x - P[key][0];
+    dy += k.lift || 0;
     const W = (p, z) => [p[0] + dx, p[1] + dy, z];
     J.hipC = W(P.hip, 0); J.shC = W(P.sh, 0); J.neck = W(P.neck, 0); J.head = W(P.head, 0);
     // arms (outward rotation around the shoulder) and legs (around the hip)
-    for (const [side, sfx, el, wr, ah] of [[1, 'N', P.el, P.wr, k.ah], [-1, 'F', P.el2, P.wr2, k.ah2 ?? k.ah]]) {
+    for (const [side, sfx, el, wr, ah, fh] of [[1, 'N', P.el, P.wr, k.ah, k.fh ?? k.ah], [-1, 'F', P.el2, P.wr2, k.ah2 ?? k.ah, k.fh2 ?? k.fh ?? k.ah2 ?? k.ah]]) {
       J['sh' + sfx] = W(P.sh, side * SW);
-      const e = outward(P.sh, el, ah, side, side * SW), w = outward(P.sh, wr, ah, side, side * SW);
+      const e = outward(P.sh, el, ah, side, side * SW);
+      // the forearm can turn on its own (e.g. elbows back and out, hands pointing forward)
+      const fdx = wr[0] - el[0];
+      const w = [e[0] + fdx * Math.cos(rad(fh || 0)), wr[1], e[2] + side * fdx * Math.sin(rad(fh || 0))];
       J['el' + sfx] = [e[0] + dx, e[1] + dy, e[2]]; J['wr' + sfx] = [w[0] + dx, w[1] + dy, w[2]];
     }
     for (const [side, sfx, kn, a, toe, lh] of [[1, 'N', P.kn, P.an, P.toe, k.lh], [-1, 'F', P.kn2, P.an2, P.toe2, k.lh2 ?? k.lh]]) {
@@ -97,6 +113,32 @@
     J.d = d; J.n = [d[1], -d[0], 0]; // front of the body (torso axis rotated -90° in the side plane)
     if (ex.prone) J.n = [-J.n[0], -J.n[1], 0]; // lying face down
     return J;
+  }
+
+  // ---- contact constraints ("hands and toes on the floor", "hands on the bench"…), solved once per key position
+  function setParam(k, p, v) {
+    const o = Object.assign({}, k);
+    if (p === 'body') { o.t = v; o.l = v - 180; o.s = v - 180; if (k.l2 == null) { o.l2 = undefined; o.s2 = undefined; } }
+    else o[p] = v;
+    return o;
+  }
+  const low = (J, j) => J[j][1] - (RAD[j.replace(/[NF]$/, '').replace(/C$/, '')] ?? 3);
+  function solveFrame(ex, k, c) {
+    const f = (v) => {
+      const J = build(ex, setParam(k, c.p, v));
+      return c.j ? low(J, c.j) - c.y : low(J, c.a) - low(J, c.b) - (c.db || 0);
+    };
+    const v0 = k[c.p === 'body' ? 't' : c.p];
+    let best = v0, bestE = Math.abs(f(v0));
+    for (let d = -(c.r || 45); d <= (c.r || 45); d += 0.5) { const e = Math.abs(f(v0 + d)); if (e < bestE) { bestE = e; best = v0 + d; } }
+    return setParam(k, c.p, Math.round(best * 10) / 10);
+  }
+  function prepare(list) {
+    for (const ex of list) {
+      if (!ex.fit || ex.__fitted) continue;
+      ex.frames = ex.frames.map((k, i) => ex.fit.filter((c) => !c.frames || c.frames.includes(i)).reduce((kk, c) => solveFrame(ex, kk, c), k));
+      ex.__fitted = true;
+    }
   }
 
   const lerp = (a, b, t) => (a == null || b == null ? a ?? b : a + (b - a) * t);
@@ -362,7 +404,7 @@
     if (ex.tool === 'bb' || ex.handle === 'bar' || ex.handle === 'rope') {
       const c = v3.lerp(J.wrN, J.wrF, 0.5);
       const mid = [c[0], c[1], 0];
-      const half = ex.tool === 'bb' ? 34 : 14;
+      const half = ex.tool === 'bb' ? 34 : ex.handleW || 14;
       for (const sgn of [-1, 1]) {
         const end = [c[0], c[1], sgn * half];
         let s = capsule(P(mid), P(end), ex.tool === 'bb' ? 2.4 : 2.2, ex.tool === 'bb' ? 2.4 : 2.2, 'eq-bar');
@@ -431,5 +473,65 @@
     return [k1, mix(k1, k2, 0.5), k2].map((k) => `<svg class="fig" ${VB} aria-hidden="true">${draw(ex, k, opts)}</svg>`);
   }
 
-  window.Figure = { draw, animate, still, steps, setSex, defaultYaw, build, mix, staticProps, staticLines, pivot, GROUND, isFemale: () => sex === 'f' };
+  // measured joint angles of a key position (for the technical diagram and the biomechanics check)
+  function angles(ex, k) {
+    const J = build(ex, k);
+    const ang = (a, b, c) => { const u = v3.sub(a, b), w = v3.sub(c, b); const d = Math.hypot(...u) * Math.hypot(...w) || 1; return (Math.acos(Math.max(-1, Math.min(1, (u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) / d))) * 180) / Math.PI; };
+    const flat = (p) => [p[0], p[1], 0];
+    const ang2 = (a, b, c) => ang(flat(a), flat(b), flat(c));
+    const vert = (a, b) => { const u = v3.sub(a, b); return (Math.acos(Math.min(1, Math.abs(u[1]) / (Math.hypot(...u) || 1))) * 180) / Math.PI; };
+    return {
+      knee: ang2(J.hipN, J.knN, J.anN), knee2: ang2(J.hipF, J.knF, J.anF), hip: ang2(J.shC, J.hipC, J.knN), elbow: ang(J.shN, J.elN, J.wrN),
+      trunk: vert(J.shC, J.hipC), shin: vert(J.knN, J.anN), body: ang2(J.shC, J.hipC, J.anN), J,
+    };
+  }
+  // technical diagram: clean side view of a key position with the joint angles drawn as arcs
+  function schema(ex, i, checks) {
+    const k = ex.frames[i] || ex.frames[0];
+    const A = angles(ex, k), J = A.J;
+    const front = ex.view === 'front';
+    const xs = [], ys = [];
+    const pick = front ? ['head', 'shN', 'shF', 'elN', 'elF', 'wrN', 'wrF', 'hipC', 'knN', 'knF', 'anN', 'anF'] : ['head', 'shC', 'elN', 'wrN', 'hipC', 'knN', 'anN', 'toeN', 'knF', 'anF', 'toeF', 'elF', 'wrF'];
+    const pr = (p) => (front ? [-p[2], p[1]] : [p[0], p[1]]);
+    for (const n of pick) { const q = pr(J[n]); xs.push(q[0]); ys.push(q[1]); }
+    const minX = Math.min(...xs) - 14, maxX = Math.max(...xs) + 14, minY = Math.min(...ys, -4) - 6, maxY = Math.max(...ys) + 12;
+    const sc = Math.min(180 / (maxX - minX), 130 / (maxY - minY));
+    const S = (p) => { const q = pr(p); return [10 + (q[0] - minX) * sc, 140 - (q[1] - minY) * sc]; };
+    const ln = (a, b, c) => { const p = S(a), q = S(b); return `<line class="${c}" x1="${f1(p[0])}" y1="${f1(p[1])}" x2="${f1(q[0])}" y2="${f1(q[1])}"/>`; };
+    let s = `<line class="sc-floor" x1="0" y1="${f1(S([0, GROUND, 0])[1])}" x2="200" y2="${f1(S([0, GROUND, 0])[1])}"/>`;
+    for (const [b, c] of staticProps(ex)) { const p1 = S([b[0], b[3], 0]), p2 = S([b[1], b[2], 0]); s += `<rect class="sc-eq" x="${f1(Math.min(p1[0], p2[0]))}" y="${f1(Math.min(p1[1], p2[1]))}" width="${f1(Math.abs(p2[0] - p1[0]))}" height="${f1(Math.abs(p2[1] - p1[1]))}"/>`; }
+    const far = front ? [] : [['hipC', 'knF'], ['knF', 'anF'], ['anF', 'toeF'], ['shC', 'elF'], ['elF', 'wrF']];
+    const near = front ? [['shN', 'shF'], ['shN', 'elN'], ['elN', 'wrN'], ['shF', 'elF'], ['elF', 'wrF'], ['hipN', 'hipF'], ['hipN', 'knN'], ['knN', 'anN'], ['hipF', 'knF'], ['knF', 'anF'], ['hipC', 'shC']]
+      : [['hipC', 'shC'], ['hipC', 'knN'], ['knN', 'anN'], ['anN', 'toeN'], ['shC', 'elN'], ['elN', 'wrN']];
+    for (const [a, b] of far) s += ln(J[a], J[b], 'sc-far');
+    for (const [a, b] of near) s += ln(J[a], J[b], 'sc-bone');
+    const hc = S(J.head); s += `<circle class="sc-head" cx="${f1(hc[0])}" cy="${f1(hc[1])}" r="${f1(6.6 * sc)}"/>`;
+    for (const n of front ? ['shN', 'shF', 'elN', 'elF', 'hipN', 'hipF', 'knN', 'knF', 'anN', 'anF'] : ['shC', 'elN', 'hipC', 'knN', 'anN']) { const q = S(J[n]); s += `<circle class="sc-joint" cx="${f1(q[0])}" cy="${f1(q[1])}" r="2.4"/>`; }
+    // angle arcs
+    const arc = (a, b, c, val, ok) => {
+      const B = S(J[b]), u = S(J[a]), w = S(J[c]);
+      const a1 = Math.atan2(u[1] - B[1], u[0] - B[0]), a2 = Math.atan2(w[1] - B[1], w[0] - B[0]);
+      let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      const r = 11, p1 = [B[0] + r * Math.cos(a1), B[1] + r * Math.sin(a1)], p2 = [B[0] + r * Math.cos(a1 + d), B[1] + r * Math.sin(a1 + d)];
+      const m = a1 + d / 2, lab = [B[0] + 22 * Math.cos(m), B[1] + 22 * Math.sin(m)];
+      return `<path class="sc-arc ${ok == null ? '' : ok ? 'ok' : 'bad'}" d="M${f1(p1[0])},${f1(p1[1])} A${r},${r} 0 0 ${d > 0 ? 1 : 0} ${f1(p2[0])},${f1(p2[1])}"/><text class="sc-val ${ok == null ? '' : ok ? 'ok' : 'bad'}" x="${f1(lab[0])}" y="${f1(lab[1] + 3)}">${Math.round(val)}°</text>`;
+    };
+    const want = (checks || []).filter((c) => c.f === i);
+    const show = want.length ? want.map((c) => c.angle) : front ? [] : ['knee', 'hip', 'elbow'];
+    const okOf = (name) => { const c = want.find((x) => x.angle === name); return c ? A[name] >= c.min - 2 && A[name] <= c.max + 2 : null; };
+    if (!front) {
+      if (show.includes('knee')) s += arc('hipN', 'knN', 'anN', A.knee, okOf('knee'));
+      if (show.includes('knee2')) s += arc('hipF', 'knF', 'anF', A.knee2, okOf('knee2'));
+      if (show.includes('hip') || show.includes('body')) s += show.includes('body') ? arc('shC', 'hipC', 'anN', A.body, okOf('body')) : arc('shC', 'hipC', 'knN', A.hip, okOf('hip'));
+      if (show.includes('elbow')) s += arc('shC', 'elN', 'wrN', A.elbow, okOf('elbow'));
+      if (show.includes('trunk')) {
+        const h = S(J.hipC), top = [h[0], h[1] - 30];
+        const ok = okOf('trunk');
+        s += `<line class="sc-ref" x1="${f1(h[0])}" y1="${f1(h[1])}" x2="${f1(top[0])}" y2="${f1(top[1])}"/><text class="sc-val ${ok == null ? '' : ok ? 'ok' : 'bad'}" x="${f1(h[0] + 4)}" y="${f1(top[1] + 2)}">${Math.round(A.trunk)}°</text>`;
+      }
+    }
+    return { svg: `<svg class="schema" viewBox="0 0 200 150">${s}</svg>`, A };
+  }
+  if (window.EXERCISES) prepare(window.EXERCISES);
+  window.Figure = { prepare, angles, schema, draw, animate, still, steps, setSex, defaultYaw, build, mix, staticProps, staticLines, pivot, GROUND, isFemale: () => sex === 'f' };
 })();

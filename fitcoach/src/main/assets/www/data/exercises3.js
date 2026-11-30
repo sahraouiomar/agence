@@ -23,7 +23,7 @@
       mistakes: [S('Décoller le dos du dossier.', 'Lifting your back off the pad.', 'إبعاد الظهر عن المسند.'), S('Épaules qui montent vers les oreilles.', 'Shoulders shrugging up.', 'ارتفاع الكتفين نحو الأذنين.')],
       tip: S('Idéal pour débuter le travail des pectoraux en sécurité.', 'Great to start chest training safely.', 'ممتاز لبدء تمارين الصدر بأمان.'),
       anchor: { p: 'hip', x: 92, y: 30 }, seat: [84, 112, 27], seatBack: true, handle: 'd', props: stack(66),
-      frames: [{ t: 95, l: 0, s: -90, a: 178, f: 5, ah: 30 }, { t: 95, l: 0, s: -90, a: 3, f: 3, ah: 12 }],
+      frames: [{ t: 95, l: 0, s: -90, a: 180, f: 0, ah: 75, fh: 0 }, { t: 95, l: 0, s: -90, a: 2, f: 2, ah: 14, fh: 14 }],
     },
     {
       id: 'pec_deck', group: 'chest', second: ['shoulders'], equip: ['machine'], level: 0,
@@ -64,7 +64,7 @@
       mistakes: [S('Cambrer le dos.', 'Arching the back.', 'تقويس الظهر.')],
       tip: S('Plus sûr que les haltères pour charger lourd.', 'Safer than dumbbells for heavy loads.', 'أكثر أمانًا من الدمبل للأوزان الثقيلة.'),
       anchor: { p: 'hip', x: 92, y: 30 }, seat: [84, 112, 27], seatBack: true, handle: 'd', props: stack(66),
-      frames: [{ t: 95, l: 0, s: -90, a: -80, f: 95, ah: 35 }, { t: 95, l: 0, s: -90, a: 90, f: 90, ah: 15 }],
+      frames: [{ t: 95, l: 0, s: -90, a: -8, f: 92, ah: 62 }, { t: 95, l: 0, s: -90, a: 92, f: 92, ah: 62 }],
     },
     {
       id: 'seated_cable_row', group: 'back', second: ['biceps', 'traps'], equip: ['machine'], level: 0,
@@ -78,7 +78,7 @@
       tip: S('Pensez « coudes en arrière », pas « mains ».', 'Think "elbows back", not "hands".', 'فكّر في "المرفقين للخلف" وليس اليدين.'),
       anchor: { p: 'hip', x: 82, y: 19 }, seat: [62, 96, 16],
       props: [{ b: [130, 134, G, 26, -12, 12], c: 'frame' }, ...stack(150)], cables: [{ from: [140, 14, 0], to: 'C' }], handle: 'bar',
-      frames: [{ t: 72, l: -3, s: -2, a: -8, f: -8 }, { t: 98, l: -3, s: -2, a: -160, f: -20 }],
+      frames: [{ t: 72, l: -3, s: -2, a: -8, f: -8 }, { t: 98, l: -3, s: -2, a: -122, f: -8 }],
     },
     {
       id: 'leg_press', group: 'quads', second: ['glutes', 'hamstrings'], equip: ['machine'], level: 0,
@@ -93,7 +93,7 @@
       anchor: { p: 'hip', x: 80, y: 30 }, seat: [68, 92, 27],
       props: [{ b: [60, 170, G, 0, -16, 16], c: 'frame' }],
       jboxes: [{ at: 'hipC', off: [-15.9, 8.8], ang: 130, size: [17, 2.5, 11], c: 'pad' }, { at: 'C', off: [2.9, 6.6], ang: 40, size: [1.6, 13, 17], c: 'frame', front: false }],
-      frames: [{ t: 130, l: 75, s: 3, a: -100, f: -60 }, { t: 130, l: 40, s: 40, a: -100, f: -60 }],
+      frames: [{ t: 130, l: 85, s: -5, a: -100, f: -60 }, { t: 130, l: 40, s: 40, a: -100, f: -60 }],
     },
     {
       id: 'smith_squat', group: 'quads', second: ['glutes', 'hamstrings'], equip: ['machine'], level: 1, analyzer: 'squat',
@@ -120,7 +120,7 @@
       mistakes: [S('Hanches qui se soulèvent.', 'Hips lifting off.', 'ارتفاع الحوض.')],
       tip: S('Complément idéal du soulevé roumain.', 'Ideal complement to the Romanian deadlift.', 'مكمّل مثالي للرفعة الرومانية.'),
       anchor: { p: 'hip', x: 95, y: 30 }, bench: [44, 136, 27], tool: 'pad',
-      frames: [{ t: 180, l: 0, s: 0, a: -120, f: -90 }, { t: 180, l: 0, s: 95, a: -120, f: -90 }],
+      frames: [{ t: 180, l: 0, s: 0, a: -110, f: -165 }, { t: 180, l: 0, s: 95, a: -110, f: -165 }],
     },
     {
       id: 'seated_leg_curl', group: 'hamstrings', second: [], equip: ['machine'], level: 0,
@@ -172,7 +172,7 @@
       mistakes: [S('Coudes qui avancent.', 'Elbows drifting forward.', 'تقدم المرفقين.'), S('Se pencher sur la barre.', 'Leaning over the bar.', 'الانحناء فوق البار.')],
       tip: S('Corde = plus d\'amplitude ; barre = plus lourd.', 'Rope = more range; bar = heavier.', 'الحبل = مدى أكبر، البار = وزن أثقل.'),
       anchor: { p: 'ankle', x: 96, y: 0 }, props: [...column(126, 0, 130)], cables: [{ from: [123, 126, 0], to: 'C' }], handle: 'bar',
-      frames: [{ t: 84, l: -90, s: -90, a: -95, f: 75 }, { t: 84, l: -90, s: -90, a: -95, f: -86 }],
+      frames: [{ t: 84, l: -90, s: -90, a: -95, f: 5 }, { t: 84, l: -90, s: -90, a: -95, f: -86 }],
     },
     {
       id: 'cable_curl', group: 'biceps', second: ['forearms'], equip: ['machine'], level: 0, analyzer: 'curl',
@@ -185,7 +185,7 @@
       mistakes: [S('Élan du buste.', 'Swinging the torso.', 'تأرجح الجذع.')],
       tip: S('La poulie garde une tension constante, même en bas.', 'The cable keeps tension even at the bottom.', 'الكابل يحافظ على التوتر حتى في الأسفل.'),
       anchor: { p: 'ankle', x: 96, y: 0 }, props: [...column(126, 0, 40)], cables: [{ from: [123, 8, 0], to: 'C' }], handle: 'bar',
-      frames: [{ t: 90, l: -90, s: -90, a: -90, f: -78 }, { t: 90, l: -90, s: -90, a: -95, f: 95 }],
+      frames: [{ t: 90, l: -90, s: -90, a: -90, f: -82 }, { t: 90, l: -90, s: -90, a: -84, f: 52 }],
     },
     {
       id: 'face_pull', group: 'shoulders', second: ['traps', 'back'], equip: ['machine'], level: 1,
@@ -225,7 +225,7 @@
       tip: S('Plus le contrepoids est lourd, plus c\'est facile : diminuez-le chaque semaine.', 'The heavier the counterweight, the easier: reduce it every week.', 'كلما زاد الوزن المساعد كان أسهل: خفّضه كل أسبوع.'),
       anchor: { p: 'wrist', x: 100, y: 135 }, tool: 'bar',
       jboxes: [{ at: 'knN', off: [-3, -4.5], ang: 0, size: [9, 1.8, 12], c: 'pad' }],
-      frames: [{ t: 90, l: -90, s: -175, a: 90, f: 90 }, { t: 90, l: -90, s: -175, a: -45, f: 120 }],
+      frames: [{ t: 90, l: -90, s: -175, a: 90, f: 90 }, { t: 90, l: -90, s: -175, a: -55, f: 80 }],
     },
     {
       id: 'calf_machine', group: 'calves', second: [], equip: ['machine'], level: 0,

@@ -775,6 +775,7 @@
         <div class="row ctl-row"><button class="btn sm" data-act="animPause">${anim.paused ? '▶ ' + t('play') : '⏸ ' + t('pause')}</button><button class="btn sm" data-act="animSpeed">${anim.speed < 1 ? '🐢 0.4×' : '1×'}</button><button class="btn sm" data-act="animSteps">👣 ${t('steps_view')}</button></div>
         <p class="small muted center">↔️ ${t('drag_hint')}</p>
         <div id="stepsBox" class="steps-box" ${anim.steps ? '' : 'hidden'}></div></div>
+      ${schemaCard(e)}
       <section class="card"><h2>🎯 ${t('targets')}</h2>
         <div class="chips"><span class="chip on">${MU[e.group].icon} ${esc(L(MU[e.group].name))}</span>${e.second.map((m) => `<span class="chip sec">${esc(short(m))}</span>`).join('')}</div>
         <div class="mini-map">${BodyMap.render({ fill: (g) => (g === e.group ? 'var(--bm-sel)' : e.second.includes(g) ? 'var(--bm-sec)' : 'var(--bm-idle)') })}</div></section>
@@ -789,6 +790,22 @@
       </div>`;
   }
 
+  // technical diagram: start / end position with measured joint angles vs. the biomechanics reference
+  const ANG = { knee: 'ang_knee', knee2: 'ang_knee2', hip: 'ang_hip', elbow: 'ang_elbow', trunk: 'ang_trunk', shin: 'ang_shin', body: 'ang_body' };
+  function schemaCard(e) {
+    if (!e.frames) return '';
+    const checks = (window.BIOMECH || {})[e.id] || [];
+    const parts = [0, 1].map((i) => Figure.schema(e, i, checks));
+    const rows = checks.slice().sort((a, b) => a.f - b.f).map((c) => {
+      const v = parts[c.f].A[c.angle];
+      const ok = v >= c.min - 2 && v <= c.max + 2;
+      return `<tr><td>${c.f ? '2' : '1'} · ${t(ANG[c.angle])}</td><td><b>${Math.round(v)}°</b></td><td class="muted">${c.min}–${c.max}°</td><td>${ok ? '✅' : '⚠️'}</td></tr>`;
+    }).join('');
+    return `<section class="card schema-card"><h2>📐 ${t('schema_title')}</h2>
+      <div class="schema-pair">${parts.map((p, i) => `<figure>${p.svg}<figcaption>${i + 1} · ${t(i ? 'step_end' : 'step_start')}</figcaption></figure>`).join('')}</div>
+      ${rows ? `<table class="kv schema-tab"><tr><th>${t('position_angle')}</th><th>${t('measured')}</th><th>${t('recommended')}</th><th></th></tr>${rows}</table><p class="small muted">${t('schema_src')}</p>` : `<p class="small muted">${t('schema_generic')}</p>`}
+      <p class="small muted">${t('schema_legend')}</p></section>`;
+  }
   function viewLibExercise(e) {
     const rx = prescription(e);
     const q = encodeURIComponent(e.nameEN + ' proper form');

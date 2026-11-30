@@ -2,11 +2,20 @@
 
 Application Android : **programme d'entraînement de 4 mois**, **exercices en 3D**, **correction de posture par caméra (IA)**, **calories par photo**, **code-barres**, **suivi santé** et **conseils**, en **français, anglais ou arabe**.
 
-📥 **APK (version 4.0, Android 8.0+)** :
+📥 **APK (version 4.1, Android 8.0+)** :
 - [`apk/FitCoach.apk`](../apk/FitCoach.apk) — téléphones récents (processeur 64 bits, ~83 Mo) ← **à prendre en priorité**
 - [`apk/FitCoach-armv7.apk`](../apk/FitCoach-armv7.apk) — anciens téléphones 32 bits (~71 Mo)
 
 > Installation : copier l'APK sur le téléphone → l'ouvrir → autoriser « Installer des applications inconnues ».
+
+## Nouveautés de la version 4.1 — positions réalistes
+
+- 📏 **Vraies proportions humaines** (tables anthropométriques de Winter) : tronc, tête, bras, cuisses, pieds et largeur d'épaules corrigés.
+- 🦶 **Contact avec le sol calculé automatiquement** : le point le plus bas du corps (semelles, genoux, mains, fessiers) repose exactement sur le sol, plus aucun membre qui traverse le sol ou qui flotte.
+- 🤝 **Contraintes de contact résolues par le moteur** : « mains et pointes de pieds au sol » (pompes), « coudes et pieds » (gainage), « mains sur le banc » (pompes inclinées), « pieds sur le banc » (pompes déclinées)…
+- 🦴 **Table biomécanique** (`data/biomech.js`, sources NSCA, Escamilla 2001, Schoenfeld 2010, McGill) : 92 angles de référence (genou, hanche, coude, inclinaison du buste et du tibia, alignement du corps) ; **toutes les positions ont été corrigées pour respecter ces valeurs** (ex. coude à ~45° en haut d'un curl au lieu de 0°, coudes à 45–70° du corps au développé couché, menton au-dessus de la barre aux tractions, prise large au tirage vertical…).
+- 📐 **Schéma technique** sur chaque page d'exercice : positions de départ et d'arrivée avec les angles mesurés, la zone recommandée et une coche verte quand c'est dans la norme.
+- Nouvelle articulation : rotation indépendante de l'avant-bras (coudes en arrière, mains vers l'avant).
 
 ## Nouveautés de la version 4.0
 

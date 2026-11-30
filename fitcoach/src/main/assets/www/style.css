@@ -359,3 +359,15 @@ canvas.worst { width: 100%; border-radius: 14px; }
   body, .card { background: #fff !important; color: #000 !important; box-shadow: none !important; }
   #app { padding: 0; max-width: none; }
 }
+/* technical diagram */
+.schema-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.schema-pair figure { margin: 0; background: var(--bg); border-radius: 14px; padding: 4px; text-align: center; }
+.schema-pair figcaption { font-size: .75rem; font-weight: 700; color: var(--muted); }
+.schema { width: 100%; height: auto; display: block; }
+.sc-floor { stroke: var(--floor); stroke-width: 1.5; } .sc-eq { fill: var(--bg2); stroke: var(--eq); stroke-width: .6; }
+.sc-bone { stroke: var(--ink); stroke-width: 3.2; stroke-linecap: round; } .sc-far { stroke: var(--muted); stroke-width: 2.4; stroke-linecap: round; opacity: .55; }
+.sc-head { fill: none; stroke: var(--ink); stroke-width: 2.4; } .sc-joint { fill: var(--card); stroke: var(--ink); stroke-width: 1.4; }
+.sc-arc { fill: none; stroke: var(--accent); stroke-width: 2; } .sc-arc.ok { stroke: var(--ok); } .sc-arc.bad { stroke: var(--bad); }
+.sc-val { font: 700 9px system-ui, sans-serif; fill: var(--accent); text-anchor: middle; } .sc-val.ok { fill: var(--ok); } .sc-val.bad { fill: var(--bad); }
+.sc-ref { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 2; }
+.schema-tab th { font-size: .75rem; color: var(--muted); text-align: start; font-weight: 600; }

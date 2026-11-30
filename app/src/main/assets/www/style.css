@@ -493,3 +493,25 @@ body.immersive .toast { bottom: auto; top: 64px; }
 .micbtn { background: var(--primary); color: var(--primary-ink); }
 .micbtn svg { width: 22px; height: 22px; }
 .hintbtn.on { background: var(--accent-soft); }
+
+/* ---------- v5: light / dark picker ---------- */
+.themebtn { font-size: 20px; }
+.icon-btn.aa { font-weight: 800; font-size: 17px; font-family: Roboto, Arial, sans-serif; }
+.themepick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+.tp { border: 2px solid var(--border); border-radius: 14px; padding: 8px; background: var(--surface); display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.tp.on { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.tp b { font-size: 14px; text-align: center; }
+.tp-prev { display: flex; flex-direction: column; gap: 4px; height: 56px; border-radius: 10px; padding: 8px; }
+.tp-prev i { display: block; height: 8px; border-radius: 4px; }
+.tp-light .tp-prev { background: #F6F4EF; border: 1px solid #E3DED3; }
+.tp-light .tp-prev i { background: #1E2A26; opacity: .25; } .tp-light .tp-prev i:first-child { background: #0E7C66; opacity: 1; width: 60%; }
+.tp-dark .tp-prev { background: #121816; border: 1px solid #2C3833; }
+.tp-dark .tp-prev i { background: #E8EFEC; opacity: .3; } .tp-dark .tp-prev i:first-child { background: #3CC3A0; opacity: 1; width: 60%; }
+.tp-auto .tp-prev { background: linear-gradient(135deg, #F6F4EF 50%, #121816 50%); border: 1px solid var(--border); }
+.tp-auto .tp-prev i { background: #8a8a8a; opacity: .5; } .tp-auto .tp-prev i:first-child { background: #0E7C66; opacity: 1; width: 60%; }
+/* dark mode: brighter ochre text for labels that use #8A5A00 in light mode */
+:root[data-theme="dark"] .mins, :root[data-theme="dark"] .grade .g1 { color: var(--accent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mins, :root:not([data-theme="light"]) .grade .g1 { color: var(--accent); } }
+.quick button > span > b { color: var(--text); }
+:root[data-theme="dark"] .hero { background: linear-gradient(135deg, #0A5A4A, #0E7C66); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hero { background: linear-gradient(135deg, #0A5A4A, #0E7C66); } }

@@ -1,0 +1,7 @@
+<resources>
+    <color name="primary">#3CC3A0</color>
+    <color name="bg">#121816</color>
+    <color name="statusbar">#1B2320</color>
+    <color name="navbar">#1B2320</color>
+    <color name="icon_bg">#0E7C66</color>
+</resources>

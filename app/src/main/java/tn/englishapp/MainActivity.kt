@@ -4,6 +4,8 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -24,6 +26,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.webkit.WebViewAssetLoader
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.nl.translate.TranslateLanguage
@@ -97,6 +100,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             .build()
 
         web = WebView(this)
+        applySystemBars(isDarkFor(savedThemeMode()))
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.mediaPlaybackRequiresUserGesture = false
@@ -171,6 +175,35 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         js("window.__native && __native.onReady()")
     }
 
+    // ---------- light / dark theme ----------
+    private fun savedThemeMode(): String = getSharedPreferences("ui", MODE_PRIVATE).getString("theme", "auto") ?: "auto"
+
+    private fun systemIsDark(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    private fun isDarkFor(mode: String): Boolean = mode == "dark" || (mode == "auto" && systemIsDark())
+
+    /** Colour the status bar, navigation bar and page background for the chosen theme. */
+    private fun applySystemBars(dark: Boolean) {
+        val bg = if (dark) 0xFF121816.toInt() else 0xFFF6F4EF.toInt()
+        window.statusBarColor = if (dark) 0xFF1B2320.toInt() else 0xFF0E7C66.toInt()
+        window.navigationBarColor = if (dark) 0xFF1B2320.toInt() else 0xFFFFFFFF.toInt()
+        window.setBackgroundDrawable(ColorDrawable(bg))
+        if (::web.isInitialized) web.setBackgroundColor(bg)
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        bars.isAppearanceLightStatusBars = false // white icons on the green / dark status bar
+        bars.isAppearanceLightNavigationBars = !dark
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The phone switched between day and night: follow it when the app is in "auto".
+        if (savedThemeMode() == "auto") {
+            applySystemBars(systemIsDark())
+            js("window.onSystemTheme && onSystemTheme()")
+        }
+    }
+
     private fun event(id: String, type: String): Unit =
         js("window.__native && __native.onTts(${JSONObject.quote(id)},'$type',0,0)")
 
@@ -187,6 +220,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     inner class Bridge {
         @JavascriptInterface
         fun isReady(): Boolean = ttsReady
+
+        /** Theme chosen in the app: "light", "dark" or "auto". Saved so the next launch starts in the right colours. */
+        @JavascriptInterface
+        fun setTheme(mode: String, dark: Boolean) {
+            getSharedPreferences("ui", MODE_PRIVATE).edit().putString("theme", mode).apply()
+            main.post { applySystemBars(if (mode == "auto") systemIsDark() else dark) }
+        }
+
+        /** Real night-mode state of the phone (the web page's media query may lag behind). */
+        @JavascriptInterface
+        fun isSystemDark(): Boolean = systemIsDark()
 
         /** Speak [text]; rate 1.0 = normal, 0.5 = half speed. */
         @JavascriptInterface

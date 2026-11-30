@@ -73,11 +73,28 @@
   const streakNow = () => (stats.last === today() || stats.last === yesterday()) ? (stats.streak || 0) : 0;
   const minutesToday = () => (stats.tday === today() ? Math.floor(stats.tsec / 60) : 0);
 
+  const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const nativeSysDark = () => { try { return window.Android && window.Android.isSystemDark ? !!window.Android.isSystemDark() : null; } catch (e) { return null; } };
+  const systemDark = () => { const n = nativeSysDark(); return n != null ? n : !!(darkQuery && darkQuery.matches); };
+  const isDark = () => settings.theme === 'dark' || (settings.theme === 'auto' && systemDark());
+  const THEMES_UI = { light: ['☀️', 'الوضع الفاتح'], dark: ['🌙', 'الوضع الداكن'], auto: ['🌓', 'تلقائي (حسب الهاتف)'] };
   function applyTheme() {
     const r = document.documentElement;
-    if (settings.theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', settings.theme);
+    const dark = isDark();
+    // In "auto" the app follows the phone; inside the Android app we read the phone's real state.
+    if (settings.theme === 'auto' && nativeSysDark() == null) r.removeAttribute('data-theme');
+    else r.setAttribute('data-theme', dark ? 'dark' : 'light');
     r.style.setProperty('--en-size', settings.fontSize + 'px');
+    r.style.colorScheme = dark ? 'dark' : 'light';
+    // Recolour the phone's status bar and navigation bar to match.
+    if (window.Android && window.Android.setTheme) { try { window.Android.setTheme(settings.theme, dark); } catch (e) { /* older app version */ } }
   }
+  window.onSystemTheme = () => { if (settings.theme === 'auto') applyTheme(); };
+  if (darkQuery) {
+    const onSys = () => { if (settings.theme === 'auto') applyTheme(); };
+    if (darkQuery.addEventListener) darkQuery.addEventListener('change', onSys); else if (darkQuery.addListener) darkQuery.addListener(onSys);
+  }
+  const themeBtn = () => `<button class="icon-btn themebtn" data-act="themeCycle" aria-label="${THEMES_UI[settings.theme][1]}" title="${THEMES_UI[settings.theme][1]}">${THEMES_UI[settings.theme][0]}</button>`;
 
   // IndexedDB for big user books (localStorage is too small for whole novels)
   const DB = (() => {
@@ -681,7 +698,7 @@
   const topbar = (title, sub, opts) => {
     opts = opts || {};
     return `<header class="topbar">${opts.back === false ? '' : `<button class="icon-btn" data-act="back" aria-label="رجوع">${I.back}</button>`}
-      <h1>${title}${sub ? `<span class="sub">${sub}</span>` : ''}</h1>${opts.right || ''}</header>`;
+      <h1>${title}${sub ? `<span class="sub">${sub}</span>` : ''}</h1>${opts.right != null ? opts.right : (opts.back === false ? themeBtn() : '')}</header>`;
   };
   const speedChips = (rate, act) => `<div class="speeds">${[0.5, 0.75, 1, 1.25, 1.5].map((r) =>
     `<button dir="ltr" class="${Math.abs(rate - r) < 0.01 ? 'on' : ''}" data-act="${act}" data-r="${r}">${r}×</button>`).join('')}</div>`;
@@ -747,7 +764,7 @@
     const greet = hour < 12 ? 'صباح الخير' : hour < 18 ? 'عسلامة' : 'مساء الخير';
     const cd = currentDay(); const day = PROGRAM[cd - 1];
     const m = minutesToday();
-    return `${topbar('إنجليزي بالعربي', 'تعلّم الإنجليزية بالاستماع والقراءة والترديد', { back: false, right: `<button class="icon-btn" data-act="go" data-v="settings" aria-label="الإعدادات">${I.gear}</button>` })}
+    return `${topbar('إنجليزي بالعربي', 'تعلّم الإنجليزية بالاستماع والقراءة والترديد', { back: false, right: `${themeBtn()}<button class="icon-btn" data-act="go" data-v="settings" aria-label="الإعدادات">${I.gear}</button>` })}
     <div class="page">
       <div class="hero">
         <h2>${greet} 👋</h2>
@@ -1039,7 +1056,7 @@
     const multi = book.chapters.length > 1;
     const sub = book.day ? `📅 اليوم ${book.day} · ${esc(book.titleAr)}` : multi ? `<span class="en">${esc(chapter.t)}</span>` : esc(book.titleAr || book.author || '');
     return `${topbar(`<span class="en" style="text-align:right;display:block">${esc(book.title)}</span>`, sub, {
-      right: `<button class="icon-btn" data-act="bookMode" aria-label="طريقة العرض" title="طريقة العرض">${settings.bookMode ? '☰' : '📄'}</button>
+      right: `<button class="icon-btn aa" data-act="displayMenu" aria-label="العرض" title="العرض: المظهر، حجم الخط، طريقة العرض">Aa</button>
         <button class="icon-btn" data-act="go" data-v="studio" data-id="${esc(book.id)}" data-ch="${ch}" aria-label="استوديو النطق">${I.mic}</button>`
     })}
     <div class="page">
@@ -2161,6 +2178,20 @@ Rules for every answer:
       </div></div>`;
   }
 
+  // ---- Display: theme / font size / view mode
+  function themePicker() {
+    return `<div class="themepick">${['light', 'dark', 'auto'].map((k) => `<button class="tp tp-${k} ${settings.theme === k ? 'on' : ''}" data-act="themeSet" data-s="${k}">
+      <span class="tp-prev"><i></i><i></i><i></i></span><b>${THEMES_UI[k][0]} ${k === 'auto' ? 'تلقائي' : k === 'light' ? 'فاتح' : 'داكن'}</b></button>`).join('')}</div>`;
+  }
+  function displaySheet() {
+    sheet(`<h3 style="margin-top:0">Aa العرض</h3>
+      <b class="small">المظهر</b>${themePicker()}
+      <b class="small" style="display:block;margin-top:14px">حجم الخط الإنجليزي</b>
+      <div class="chips" style="margin-top:6px">${[[17, 'صغير'], [20, 'متوسط'], [24, 'كبير'], [28, 'كبير جدًّا']].map(([v, l]) => `<button class="chip ${settings.fontSize === v ? 'on' : ''}" data-act="fontLive" data-s="${v}">${l}</button>`).join('')}</div>
+      ${R ? `<b class="small" style="display:block;margin-top:14px">طريقة عرض النص</b>
+      <div class="chips" style="margin-top:6px"><button class="chip ${settings.bookMode ? '' : 'on'}" data-act="viewMode" data-m="lines">☰ جملة بجملة</button><button class="chip ${settings.bookMode ? 'on' : ''}" data-act="viewMode" data-m="book">📄 صفحة كتاب</button></div>` : ''}`);
+  }
+
   // ---- Settings
   Views.settings = function () {
     let voices = [];
@@ -2168,6 +2199,7 @@ Rules for every answer:
     const sw = (on, act) => `<button class="switch ${on ? 'on' : ''}" data-act="${act}" aria-pressed="${on}"></button>`;
     return `${topbar('الإعدادات')}
     <div class="page">
+      <div class="card"><b>🎨 المظهر</b><div class="small muted">اختر الوضع الفاتح أو الداكن (المريح للعين في الليل)</div>${themePicker()}</div>
       <div class="card">
         <div class="setting"><div class="grow"><b>سرعة الصوت الافتراضية</b><div class="small muted">ابدأ بـ 0.75 ثم ارفعها تدريجيًا</div></div></div>
         ${speedChips(settings.rate, 'setRate')}
@@ -2185,9 +2217,7 @@ Rules for every answer:
           <div class="chips">${[30, 60, 90, 120].map((g) => `<button class="chip ${settings.timeGoal === g ? 'on' : ''}" data-act="tgoal" data-g="${g}">${g >= 60 ? g / 60 + ' س' : g + ' د'}</button>`).join('')}</div></div>
         <div class="setting"><div class="grow"><b>إظهار الترجمة العربية</b><div class="small muted">عند الإخفاء: اضغط على الجملة لكشفها</div></div>${sw(settings.showAr, 'tShowAr')}</div>
         <div class="setting"><div class="grow"><b>حجم الخط الإنجليزي</b></div>
-          <div class="chips">${[[17, 'صغير'], [20, 'متوسط'], [24, 'كبير']].map(([s, l]) => `<button class="chip ${settings.fontSize === s ? 'on' : ''}" data-act="font" data-s="${s}">${l}</button>`).join('')}</div></div>
-        <div class="setting"><div class="grow"><b>المظهر</b></div>
-          <div class="chips">${[['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']].map(([s, l]) => `<button class="chip ${settings.theme === s ? 'on' : ''}" data-act="themeSet" data-s="${s}">${l}</button>`).join('')}</div></div>
+          <div class="chips">${[[17, 'صغير'], [20, 'متوسط'], [24, 'كبير'], [28, 'كبير جدًّا']].map(([s, l]) => `<button class="chip ${settings.fontSize === s ? 'on' : ''}" data-act="font" data-s="${s}">${l}</button>`).join('')}</div></div>
       </div>
       <div class="card">
         <div class="setting"><div class="grow"><b>🤖 المحادثة الذكية (AI)</b><div class="small muted">${aiKey() ? '✅ مفتاح API محفوظ على هذا الهاتف' : 'لم تُضف مفتاح API بعد'}</div></div>
@@ -2197,7 +2227,7 @@ Rules for every answer:
         <div class="setting"><div class="grow"><b>إعادة البرنامج من البداية</b><div class="small muted">يحذف تقدّم برنامج 30 يومًا فقط</div></div><button class="btn ghost" data-act="resetProg">إعادة</button></div>
         <div class="setting"><div class="grow"><b>إعادة ضبط كل التقدّم</b><div class="small muted">يحذف الكلمات المحفوظة والتقدّم (لا يحذف كتبك)</div></div><button class="btn danger" data-act="reset">حذف</button></div>
       </div>
-      <p class="center small muted">إنجليزي بالعربي · الإصدار 4.0</p>
+      <p class="center small muted">إنجليزي بالعربي · الإصدار 4.1</p>
     </div>`;
   };
 
@@ -2686,7 +2716,20 @@ Rules for every answer:
     accent: (el) => { settings.accent = el.dataset.a; settings.voice = ''; saveSettings(); if (Native) Native.setVoice(''); render(); say('Hello, how are you today?'); },
     tShowAr: () => { settings.showAr = !settings.showAr; saveSettings(); render(); },
     font: (el) => { settings.fontSize = +el.dataset.s; saveSettings(); applyTheme(); render(); },
-    themeSet: (el) => { settings.theme = el.dataset.s; saveSettings(); applyTheme(); render(); },
+    themeSet: (el) => {
+      settings.theme = el.dataset.s; saveSettings(); applyTheme();
+      if (el.closest('.sheet')) $$('.sheet .tp').forEach((b) => b.classList.toggle('on', b.dataset.s === settings.theme)); else render();
+      toast(`${THEMES_UI[settings.theme][0]} ${THEMES_UI[settings.theme][1]}`);
+    },
+    themeCycle: () => {
+      const order = ['light', 'dark', 'auto'];
+      settings.theme = order[(order.indexOf(settings.theme) + 1) % order.length]; saveSettings(); applyTheme();
+      $$('.themebtn').forEach((b) => { b.textContent = THEMES_UI[settings.theme][0]; b.title = THEMES_UI[settings.theme][1]; });
+      toast(`${THEMES_UI[settings.theme][0]} ${THEMES_UI[settings.theme][1]}`);
+    },
+    displayMenu: () => displaySheet(),
+    fontLive: (el) => { settings.fontSize = +el.dataset.s; saveSettings(); applyTheme(); $$('.sheet [data-act="fontLive"]').forEach((b) => b.classList.toggle('on', +b.dataset.s === settings.fontSize)); },
+    viewMode: (el) => { const book = el.dataset.m === 'book'; closeSheet(); if (book !== !!settings.bookMode) A.bookMode(); },
     tgoal: (el) => { settings.timeGoal = +el.dataset.g; saveSettings(); render(); },
     resetProg: () => { if (!confirm('إعادة برنامج 30 يومًا من البداية؟')) return; prog = { days: {} }; store.set('program', prog); toast('تمّ'); render(); },
     reset: () => {

@@ -3,7 +3,15 @@
 Application Android (APK) pour **comprendre l'anglais** quand on parle **arabe** (pensée pour un utilisateur tunisien).
 Interface entièrement en arabe, contenu en anglais, traduction arabe phrase par phrase, et audio à **vitesse réglable**.
 
-📥 **APK prêt à installer : [`apk/EnglishArabi.apk`](apk/EnglishArabi.apk)** (version 4.0, Android 8.0+)
+📥 **APK prêt à installer : [`apk/EnglishArabi.apk`](apk/EnglishArabi.apk)** (version 4.1, Android 8.0+)
+
+## Nouveautés de la version 4.1 — Mode clair / sombre
+
+- Bouton **☀️ / 🌙 / 🌓** en haut de chaque onglet principal : un toucher passe en mode **clair**, puis **sombre**, puis **automatique** (suit le réglage jour/nuit du téléphone).
+- Dans la lecture, le bouton **Aa** ouvre un menu d'affichage : mode clair/sombre, taille du texte (jusqu'à « très grand ») et affichage phrase par phrase ou page de livre.
+- Dans les Paramètres, le choix du thème est en premier, avec un aperçu de chaque mode.
+- Les barres du téléphone (barre d'état en haut et barre de navigation en bas) changent aussi de couleur. Le choix est mémorisé, donc l'application démarre directement dans le bon mode, sans flash blanc la nuit.
+- Contrastes vérifiés en mode sombre sur tous les écrans.
 
 ## Nouveautés de la version 4.0
 

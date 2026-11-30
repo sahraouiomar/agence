@@ -11,8 +11,8 @@ android {
         applicationId = "tn.englishapp.arabi"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "3.0"
+        versionCode = 4
+        versionName = "4.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
@@ -28,6 +28,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    packaging {
+        // GraalVM native-image metadata shipped inside the Anthropic SDK: useless on Android (~3.6 MB).
+        resources { excludes += "META-INF/native-image/**" }
+    }
+    testOptions { unitTests.isReturnDefaultValues = true }
 }
 
 dependencies {
@@ -36,4 +41,8 @@ dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     // On-device English <-> Arabic translation (model downloaded once, then works offline)
     implementation("com.google.mlkit:translate:17.0.3")
+    // Claude API (optional AI conversation partner, used only if the learner adds an API key)
+    implementation("com.anthropic:anthropic-java:3.3.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

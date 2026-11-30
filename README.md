@@ -3,7 +3,17 @@
 Application Android (APK) pour **comprendre l'anglais** quand on parle **arabe** (pensée pour un utilisateur tunisien).
 Interface entièrement en arabe, contenu en anglais, traduction arabe phrase par phrase, et audio à **vitesse réglable**.
 
-📥 **APK prêt à installer : [`apk/EnglishArabi.apk`](apk/EnglishArabi.apk)** (version 3.0, Android 8.0+, ~31 Mo)
+📥 **APK prêt à installer : [`apk/EnglishArabi.apk`](apk/EnglishArabi.apk)** (version 4.0, Android 8.0+)
+
+## Nouveautés de la version 4.0
+
+- 🐞 **Lecture corrigée** : sur les petits écrans, le texte était caché derrière le lecteur audio et le plan de leçon. Maintenant le texte prend tout l'écran : menu du bas masqué pendant la lecture, lecteur sur une seule ligne (les vitesses s'ouvrent avec le bouton « 0.8× »), plan de leçon sur une ligne. Nouveau **mode livre 📄** : le texte en paragraphes continus, avec la traduction sous chaque paragraphe et « ▶ lire à partir d'ici » au toucher d'un mot.
+- 💬 **Chatbot** (onglet « تدرّب ») :
+  - **Dialogues guidés** hors-ligne : 8 situations, réponse à la voix ou par écrit, suggestions, correction automatique des erreurs fréquentes, score, puis exercice « complète le dialogue ».
+  - **Conversation IA** (optionnelle, avec votre clé API Anthropic) : conversation libre, jeux de rôle, quiz, correction de vos textes ; chaque réponse contient une traduction, une correction expliquée en arabe et des suggestions.
+- 🧠 **Répétition espacée FSRS** (l'algorithme d'Anki moderne) à la place des intervalles fixes.
+- 📄 **Import PDF** (pdf.js), EPUB reconnu même sans extension, fichiers texte non UTF-8 décodés correctement.
+- 🔎 Recherche GitHub et meilleures astuces : voir [`docs/RECHERCHE_GITHUB.md`](docs/RECHERCHE_GITHUB.md).
 
 ## Nouveautés de la version 3.0 — « Les bases » (الأساسيات)
 
@@ -80,7 +90,9 @@ Nouvel onglet **الأساسيات** pour partir de zéro et améliorer la prono
   - Téléchargement des livres (Project Gutenberg + miroirs) côté natif, sélecteur de fichiers et autorisation micro pour l'enregistrement.
 - **Interface** : HTML/CSS/JS dans `app/src/main/assets/www/` (servie via `WebViewAssetLoader`), RTL arabe, mode sombre.
   - Contenu : `data/books.js` (textes), `data/program1-3.js` (programme 30 jours), `data/classics.js` (catalogue de classiques), `data/basics.js` (alphabet, sons, grammaire) et `data/words.js` (vocabulaire + dictionnaire).
-  - Les livres ajoutés par l'utilisateur sont stockés dans IndexedDB ; l'EPUB est lu avec JSZip (inclus, licence MIT).
+  - Les livres ajoutés par l'utilisateur sont stockés dans IndexedDB ; l'EPUB est lu avec JSZip (licence MIT) et le PDF avec pdf.js (Mozilla, licence Apache-2.0), tous deux inclus dans `vendor/`.
+  - `data/dialogues.js` : dialogues guidés + règles de correction des erreurs fréquentes.
+- **Conversation IA** : `TutorClient.kt` appelle l'API Claude avec le SDK Java officiel (`com.anthropic:anthropic-java`), modèle `claude-opus-5-5`, sortie JSON structurée, repli serveur `fallbacks: "default"`. Testé par `app/src/test/.../TutorClientTest.kt` contre un faux serveur local (`./gradlew testReleaseUnitTest`).
 - Données utilisateur (mots, progression) stockées localement sur le téléphone.
 
 ## Compiler

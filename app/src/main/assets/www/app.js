@@ -39,6 +39,7 @@
     target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>',
     rec: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="currentColor"/></svg>',
     stop: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5" stroke-linecap="round"/></svg>',
     abc: '<svg viewBox="0 0 24 24"><text x="12" y="17.5" text-anchor="middle" font-size="15" font-weight="800" font-family="Roboto, Arial, sans-serif" fill="currentColor">Aa</text></svg>'
   };
 
@@ -325,7 +326,8 @@
     onTts(id, type, s, e) { Speech._event(id, type, s, e); },
     onTranslate(cb, out, err) { const f = trPending[cb]; delete trPending[cb]; if (f) f(out, err); },
     onSpeech(cb, arr) { const f = spPending[cb]; delete spPending[cb]; if (f) f(arr && arr.length ? arr : null); },
-    onDownload(cb, path, err) { const f = dlPending[cb]; delete dlPending[cb]; if (f) f(path, err); }
+    onDownload(cb, path, err) { const f = dlPending[cb]; delete dlPending[cb]; if (f) f(path, err); },
+    onAi(cb, json, code) { const f = aiPending[cb]; delete aiPending[cb]; if (f) f({ json, code }); }
   };
 
   // ---------------------------------------------------------------- comparison (dictation / pronunciation)
@@ -362,7 +364,6 @@
     ${r.missing.length ? `<button class="btn ghost block" style="margin-top:10px" data-act="sayMissing" data-w="${esc(r.missing.join('|'))}">🐢 اسمع الكلمات التي تحتاج تصحيحًا</button>` : ''}</div>`;
 
   // ---------------------------------------------------------------- spaced repetition
-  const INTERVALS = [0, 1, 2, 4, 8, 16, 32, 64];
   function saveWord(en, ar, ex) {
     const k = en.toLowerCase();
     if (!saved[k]) { saved[k] = { en, ar: ar || '', ex: ex || '', box: 0, due: Date.now(), added: Date.now() }; saveSaved(); }
@@ -372,11 +373,29 @@
     if (saved[k]) { delete saved[k]; saveSaved(); toast('حُذفت من كلماتي'); return false; }
     saveWord(en, ar, ex); toast('⭐ أُضيفت إلى كلماتي'); return true;
   }
-  function grade(k, g) {
+  // FSRS-4.5 scheduler (open-spaced-repetition, MIT): models each word's memory stability and difficulty,
+  // and schedules the next review when recall probability drops to 90%.
+  const FW = [0.4872, 1.4003, 3.7145, 13.8206, 5.1618, 1.2298, 0.8975, 0.031, 1.6474, 0.1367, 1.0461, 2.1072, 0.0793, 0.3246, 1.587, 0.2272, 2.8755];
+  const F_DECAY = -0.5, F_FACTOR = 19 / 81, RETENTION = 0.9;
+  const clampD = (d) => Math.min(10, Math.max(1, d));
+  const initD = (G) => clampD(FW[4] - (G - 3) * FW[5]);
+  const retrievability = (t, s) => Math.pow(1 + F_FACTOR * t / s, F_DECAY);
+  const fsrsInterval = (s) => s / F_FACTOR * (Math.pow(RETENTION, 1 / F_DECAY) - 1);
+  function grade(k, g) { // g: 0 forgot, 1 hard, 2 knew it
     const w = saved[k]; if (!w) return;
-    if (g === 0) { w.box = 0; w.due = Date.now() + 60000; }
-    else if (g === 1) { w.box = Math.max(1, w.box); w.due = Date.now() + Math.max(0.5, INTERVALS[w.box] / 2) * DAY; }
-    else { w.box = Math.min(INTERVALS.length - 1, w.box + 1); w.due = Date.now() + INTERVALS[w.box] * DAY - 3600000; }
+    const G = g === 0 ? 1 : g === 1 ? 2 : 3;
+    const now = Date.now();
+    if (!w.s) { w.s = FW[G - 1]; w.d = initD(G); }
+    else {
+      const t = Math.max(0, (now - (w.last || w.added || now)) / DAY);
+      const R = retrievability(t, w.s);
+      if (G === 1) w.s = Math.min(w.s, FW[11] * Math.pow(w.d, -FW[12]) * (Math.pow(w.s + 1, FW[13]) - 1) * Math.exp(FW[14] * (1 - R)));
+      else w.s = w.s * (1 + Math.exp(FW[8]) * (11 - w.d) * Math.pow(w.s, -FW[9]) * (Math.exp(FW[10] * (1 - R)) - 1) * (G === 2 ? FW[15] : 1));
+      w.d = clampD(FW[7] * initD(3) + (1 - FW[7]) * (w.d - FW[6] * (G - 3)));
+    }
+    w.last = now;
+    w.due = G === 1 ? now + 5 * 60000 : now + Math.max(1, Math.round(fsrsInterval(w.s))) * DAY - 3600000;
+    w.box = w.s < 1 ? 0 : w.s < 3 ? 1 : w.s < 7 ? 2 : w.s < 14 ? 3 : w.s < 30 ? 4 : 5;
     saveSaved();
   }
   const dueWords = () => Object.keys(saved).filter((k) => saved[k].due <= Date.now());
@@ -520,8 +539,52 @@
     return finalizeChapters(raw, fallbackTitle);
   }
 
+  const loadScript = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+
+  // PDF → text with pdf.js: lines from text items, blank line where the vertical gap is large (new paragraph).
+  async function pdfToText(file) {
+    if (!window.pdfjsLib) await loadScript('vendor/pdf.min.js');
+    const lib = window.pdfjsLib;
+    lib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
+    const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    const out = [];
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const page = await pdf.getPage(n);
+      const tc = await page.getTextContent();
+      const lines = []; let cur = '', curY = null, curH = 10, lastEnd = null;
+      const flush = () => { if (cur.trim()) lines.push({ t: cur.replace(/\s+/g, ' ').trim(), y: curY, h: curH }); cur = ''; lastEnd = null; };
+      for (const it of tc.items) {
+        if (typeof it.str !== 'string') continue;
+        const x = it.transform[4], y = it.transform[5], h = Math.abs(it.transform[3]) || it.height || 10;
+        if (curY !== null && Math.abs(y - curY) > h * 0.6) flush();
+        if (!cur) { curY = y; curH = h; }
+        // a visible horizontal gap between two text pieces means a missing space
+        if (cur && lastEnd !== null && x - lastEnd > h * 0.15 && !/\s$/.test(cur) && !/^\s/.test(it.str)) cur += ' ';
+        cur += it.str;
+        lastEnd = x + (it.width || 0);
+        if (it.hasEOL) flush();
+      }
+      flush();
+      const kept = lines.filter((l) => !/^(page\s*)?\d{1,4}$/i.test(l.t));
+      kept.forEach((l, i) => {
+        const prev = kept[i - 1];
+        if (prev && prev.y - l.y > Math.max(l.h, prev.h) * 1.7) out.push('');
+        out.push(l.t);
+      });
+      out.push('');
+    }
+    return out.join('\n').replace(/(\w)-\n(\w)/g, '$1$2');
+  }
+  async function decodeText(file) {
+    const buf = await file.arrayBuffer();
+    let t = new TextDecoder('utf-8').decode(buf);
+    const bad = (t.match(/\uFFFD/g) || []).length;
+    if (bad > t.length / 1000) t = new TextDecoder('windows-1252').decode(buf);
+    return t;
+  }
+
   async function epubToBook(file) {
-    if (!window.JSZip) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/jszip.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+    if (!window.JSZip) await loadScript('vendor/jszip.min.js');
     const zip = await window.JSZip.loadAsync(file);
     const container = await zip.file('META-INF/container.xml').async('string');
     const opfPath = (/full-path="([^"]+)"/.exec(container) || [])[1];
@@ -631,7 +694,7 @@
   // ---------------------------------------------------------------- router
   const TABS = [
     ['home', 'الرئيسية', I.home], ['program', '30 يومًا', I.cal], ['library', 'المكتبة', I.book],
-    ['mybooks', 'كتبي', I.mybooks], ['basics', 'الأساسيات', I.abc], ['practice', 'تمارين', I.target]
+    ['mybooks', 'كتبي', I.mybooks], ['basics', 'الأساسيات', I.abc], ['practice', 'تدرّب', I.chat]
   ];
   let stack = [{ name: 'home', params: {} }];
   let abcToken = 0;
@@ -660,6 +723,7 @@
     const app = $('#app');
     app.className = '';
     $('#player-slot').innerHTML = '';
+    document.body.classList.toggle('immersive', ['reader', 'studio', 'chat', 'aichat'].includes(v.name));
     app.innerHTML = view(v.params) || '';
     const tabName = ({ words: 'basics' })[stack[0].name] || stack[0].name;
     $('#nav').innerHTML = TABS.map(([n, label, icon]) => `<button class="${n === tabName ? 'on' : ''}" data-act="tab" data-t="${n}">${icon}<span>${label}</span></button>`).join('');
@@ -711,6 +775,7 @@
 
       <div class="section-title">ابدأ بسرعة</div>
       <div class="quick">
+        <button data-act="go" data-v="dialogues" style="grid-column:1/-1;flex-direction:row;align-items:center;gap:12px;background:var(--primary-soft)"><span class="em">💬</span><span style="display:block"><b style="display:block">تكلّم مع الروبوت</b><span>حوارات في مواقف حقيقية مع تصحيح أخطائك</span></span></button>
         <button data-act="tab" data-t="program"><span class="em">📅</span><b>برنامج 30 يومًا</b><span>ساعتان يوميًا خطوة بخطوة</span></button>
         <button data-act="tab" data-t="mybooks"><span class="em">📚</span><b>كتبي</b><span>أضف كتبك واستمع إليها</span></button>
         <button data-act="studioLast"><span class="em">🎤</span><b>استوديو النطق</b><span>سجّل صوتك وصحّح نطقك</span></button>
@@ -832,7 +897,7 @@
     <div class="page">
       <div class="chips">${filters.map(([k, l]) => `<button class="chip ${libFilter === k ? 'on' : ''}" data-act="lib" data-f="${k}">${l}</button>`).join('')}</div>
       <button class="card row" style="width:100%;margin:14px 0;text-align:right" data-act="tab" data-t="mybooks">
-        <span style="font-size:30px">📚</span><div class="grow"><b>كتبي: أضف كتبك الخاصة</b><div class="small muted">الصق نصًّا، استورد ملف TXT أو EPUB، أو نزّل روايات كلاسيكية مجانية</div></div><span>←</span></button>
+        <span style="font-size:30px">📚</span><div class="grow"><b>كتبي: أضف كتبك الخاصة</b><div class="small muted">الصق نصًّا، استورد ملف PDF أو EPUB أو TXT، أو نزّل روايات كلاسيكية مجانية</div></div><span>←</span></button>
       ${list.map(bookItem).join('')}
     </div>`;
   };
@@ -843,11 +908,11 @@
     <div class="page">
       <div class="addgrid">
         <button data-act="go" data-v="addtext"><span>✍️</span><b>الصق نصًّا</b><small>مقال، فصل، أغنية...</small></button>
-        <button data-act="importFile"><span>📄</span><b>استورد ملفًا</b><small>TXT أو EPUB من هاتفك</small></button>
+        <button data-act="importFile"><span>📄</span><b>استورد ملفًا</b><small>PDF أو EPUB أو TXT</small></button>
         <button data-act="go" data-v="classics"><span>🏛️</span><b>كتب كلاسيكية</b><small>${(window.CLASSICS || []).length} رواية مجانية</small></button>
         <button data-act="go" data-v="translate"><span>🌐</span><b>ترجم نصًّا</b><small>واجعله درسًا</small></button>
       </div>
-      <input type="file" id="fileIn" accept=".txt,.epub,.text,text/plain,application/epub+zip" style="display:none">
+      <input type="file" id="fileIn" accept=".txt,.epub,.pdf,.text,text/plain,application/epub+zip,application/pdf" style="display:none">
       <div class="section-title">مكتبتي (${myMeta.length})</div>
       ${myMeta.length ? myMeta.map((m) => bookItem(Object.assign({ kind: 'mine' }, m))).join('')
         : '<div class="empty"><div class="em">📚</div>لم تضف أي كتاب بعد.<br>ابدأ بكتاب كلاسيكي سهل مثل <b>Aesop\'s Fables</b> أو الصق نصًّا تحبّه.</div>'}
@@ -861,15 +926,22 @@
 
   async function importFile(f) {
     const name = f.name || 'book';
-    if (/\.pdf$/i.test(name)) { toast('صيغة PDF غير مدعومة. استعمل ملف TXT أو EPUB.'); return; }
     toast('⏳ جارٍ تحضير الكتاب...');
     try {
-      let title = name.replace(/\.(txt|epub|text)$/i, '').replace(/[_-]+/g, ' ');
+      let title = name.replace(/\.(txt|epub|text|pdf)$/i, '').replace(/[_-]+/g, ' ');
       let author = ''; let chapters;
-      if (/\.epub$/i.test(name)) {
+      // Detect the real format from the first bytes (some phones give files without an extension).
+      const head = new Uint8Array(await f.slice(0, 5).arrayBuffer());
+      const isZip = head[0] === 0x50 && head[1] === 0x4B;
+      const isPdf = head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46;
+      if (isPdf) {
+        const txt = await pdfToText(f);
+        if (normWords(txt).length < 20) { toast('هذا الـ PDF لا يحتوي على نص (صور ممسوحة فقط). جرّب ملفًا آخر.'); return; }
+        chapters = textToChapters(txt, title);
+      } else if (isZip) {
         const r = await epubToBook(f); title = r.title || title; author = r.author; chapters = r.chapters;
       } else {
-        let txt = await f.text();
+        let txt = await decodeText(f);
         const tm = /^Title:\s*(.+)$/m.exec(txt); if (tm) title = tm[1].trim();
         const am = /^Author:\s*(.+)$/m.exec(txt); if (am) author = am[1].trim();
         txt = cleanGutenberg(txt);
@@ -880,7 +952,7 @@
       await saveMyBook(meta, chapters);
       toast(`✅ أُضيف: ${chapters.length} فصلًا`);
       go('bookinfo', { id: meta.id });
-    } catch (e) { toast('تعذّرت قراءة الملف'); }
+    } catch (e) { toast('تعذّرت قراءة الملف. الصيغ المقبولة: TXT و EPUB و PDF.'); }
   }
 
   Views.bookinfo = function (p) {
@@ -963,43 +1035,57 @@
     const sents = flatten(chapter);
     R = { book, ch, sents, idx: Math.min(pr.pos || 0, Math.max(0, sents.length - 1)), playing: false, token: 0, repeat: false, shadow: false, hideAr: !settings.showAr, revealed: {} };
     stats.lastBook = book.id; saveStats(); saveProgress();
-    let n = 0;
-    const paras = chapter.paragraphs.map((para) => `<div class="para">${para.map(() => sentenceHtml(n++)).join('')}</div>`).join('');
+    const paras = readerBodyHtml();
     const multi = book.chapters.length > 1;
     const sub = book.day ? `📅 اليوم ${book.day} · ${esc(book.titleAr)}` : multi ? `<span class="en">${esc(chapter.t)}</span>` : esc(book.titleAr || book.author || '');
     return `${topbar(`<span class="en" style="text-align:right;display:block">${esc(book.title)}</span>`, sub, {
-      right: `<button class="icon-btn" data-act="go" data-v="studio" data-id="${esc(book.id)}" data-ch="${ch}" aria-label="استوديو النطق">${I.mic}</button>`
+      right: `<button class="icon-btn" data-act="bookMode" aria-label="طريقة العرض" title="طريقة العرض">${settings.bookMode ? '☰' : '📄'}</button>
+        <button class="icon-btn" data-act="go" data-v="studio" data-id="${esc(book.id)}" data-ch="${ch}" aria-label="استوديو النطق">${I.mic}</button>`
     })}
     <div class="page">
       ${multi ? `<div class="chbar"><button class="btn ghost sm" data-act="chGo" data-ch="${ch - 1}" ${ch === 0 ? 'disabled' : ''}>→</button>
         <select class="input en" data-input="chapter">${book.chapters.map((c, i) => `<option value="${i}" ${i === ch ? 'selected' : ''}>${i + 1}. ${esc(c.t.slice(0, 50))}</option>`).join('')}</select>
         <button class="btn ghost sm" data-act="chGo" data-ch="${ch + 1}" ${ch >= book.chapters.length - 1 ? 'disabled' : ''}>←</button></div>` : ''}
       ${planHtml()}
-      ${book.kind === 'mine' && sents.some((s) => !s.ar) ? `<button class="btn secondary block" style="margin-bottom:12px" data-act="trAll">🌐 ترجم كل جمل ${multi ? 'هذا الفصل' : 'النص'} إلى العربية</button>` : ''}
-      <div id="paras">${paras || '<div class="empty">فصل فارغ</div>'}</div>
+      ${book.kind === 'mine' && sents.some((s) => !s.ar) ? `<button class="btn secondary block sm" style="margin-bottom:10px" data-act="trAll">🌐 ترجم كل جمل ${multi ? 'هذا الفصل' : 'النص'} إلى العربية</button>` : ''}
+      <div id="paras" class="${settings.bookMode ? 'bookmode' : ''}">${paras || '<div class="empty">فصل فارغ</div>'}</div>
       <div class="center" style="margin:20px 0"><button class="btn" data-act="finishBook">✅ أنهيت ${multi ? 'هذا الفصل' : 'القراءة'}</button></div>
     </div>`;
   };
   Views.reader.after = function (p) {
     if (!R) return;
     $('#app').className = 'has-player';
+    if (!store.get('readerTip', false)) { store.set('readerTip', true); setTimeout(() => toast('📖 النص أمامك: اضغط ▶ للاستماع، وعلى أي كلمة لترجمتها. 📄 لعرض النص كصفحة كتاب.'), 600); }
     renderPlayer();
     setActive(R.idx, false);
     const el = $('#s' + R.idx); if (el && R.idx > 0) el.scrollIntoView({ block: 'center' });
     if (p.step) { const s = p.step; delete p.step; applyStep(s); }
   };
 
+  const STEPS = [
+    ['1', '🎧', 'استمع ببطء', 'سرعة 0.6 بدون ترجمة: ركّز على الأصوات'],
+    ['2', '📖', 'افهم', 'اقرأ مع الترجمة واضغط على الكلمات الجديدة'],
+    ['3', '🗣️', 'ردّد', 'وقفة بعد كل جملة لتعيدها بصوتك'],
+    ['4', '🚀', 'سرعة عادية', 'سرعة 1.0 بدون ترجمة: هل تفهم كل شيء؟']
+  ];
   function planHtml() {
-    const steps = [
-      ['1', '🎧 استمع ببطء', 'سرعة 0.6 بدون ترجمة: ركّز على الأصوات'],
-      ['2', '📖 افهم', 'اقرأ مع الترجمة واضغط على الكلمات الجديدة'],
-      ['3', '🗣️ ردّد', 'وقفة بعد كل جملة لتعيدها بصوتك'],
-      ['4', '🚀 بالسرعة العادية', 'سرعة 1.0 بدون ترجمة: هل تفهم كل شيء؟']
-    ];
-    return `<div class="plan">
-      <h4 class="row" data-act="togglePlan" style="cursor:pointer"><span class="grow">💡 خطة الدرس (4 خطوات)</span><span class="small muted">${settings.planOpen ? 'إخفاء ▲' : 'إظهار ▼'}</span></h4>
-      ${settings.planOpen ? `<div class="steps">${steps.map(([k, t, d]) => `<button data-act="step" data-s="${k}"><b>${t}</b>${d}</button>`).join('')}</div>` : ''}
-    </div>`;
+    return `<div class="planrow"><span class="small muted">💡 الخطوات:</span>
+      ${STEPS.map(([k, em, t]) => `<button class="chip" data-act="step" data-s="${k}">${em} ${t}</button>`).join('')}
+      <button class="chip" data-act="planHelp" aria-label="شرح">؟</button></div>`;
+  }
+
+  function readerBodyHtml() {
+    let n = 0;
+    if (!settings.bookMode) return R.book.chapters[R.ch].paragraphs.map((para) => `<div class="para">${para.map(() => sentenceHtml(n++)).join('')}</div>`).join('');
+    // Book mode: paragraphs as continuous text, translation under each paragraph.
+    return R.book.chapters[R.ch].paragraphs.map((para, pi) => {
+      const first = n; const idx = para.map(() => n++);
+      const ar = idx.map((i) => R.sents[i].ar).filter(Boolean).join(' ');
+      const masked = R.hideAr && !R.revealed['p' + pi];
+      return `<div class="bpara"><p class="en">${idx.map((i) => `<span class="sent sb" id="s${i}" data-i="${i}">${tokenize(R.sents[i].en)}</span>`).join(' ')}</p>
+        ${ar ? `<div class="ar-line bar ${masked ? 'masked' : ''}" data-act="revealP" data-p="${pi}">${esc(ar)}</div>`
+          : `<div class="ar-line bar"><button class="tr-btn" data-act="trPara" data-p="${pi}" data-from="${first}" data-n="${idx.length}">🌐 ترجم هذه الفقرة</button></div>`}</div>`;
+    }).join('');
   }
 
   function sentenceHtml(i) {
@@ -1014,7 +1100,10 @@
       <div class="tools hidden"></div>
     </div>`;
   }
-  function refreshSentence(i) { const el = $('#s' + i); if (!el) return; const wasActive = el.classList.contains('active'); el.outerHTML = sentenceHtml(i); if (wasActive) setActive(i, false); }
+  function refreshSentence(i) {
+    if (settings.bookMode) { const box = $('#paras'); if (box) { box.innerHTML = readerBodyHtml(); setActive(R.idx, false); } return; }
+    const el = $('#s' + i); if (!el) return; const wasActive = el.classList.contains('active'); el.outerHTML = sentenceHtml(i); if (wasActive) setActive(i, false);
+  }
 
   function setActive(i, scroll) {
     if (!R || !R.sents.length) return;
@@ -1023,13 +1112,14 @@
     const el = $('#s' + i); if (!el) return;
     el.classList.add('active');
     const t = $('.tools', el);
-    t.classList.remove('hidden');
-    t.innerHTML = `<button data-act="sayS" data-i="${i}" data-r="1">${I.speaker} عادي</button>
+    if (t) t.classList.remove('hidden');
+    if (t) t.innerHTML = `<button data-act="sayS" data-i="${i}" data-r="1">${I.speaker} عادي</button>
       <button data-act="sayS" data-i="${i}" data-r="0.55">🐢 ببطء</button>
       <button data-act="shadowS" data-i="${i}">${I.mic} ردّد وصحّح نطقك</button>`;
     if (scroll !== false) {
       const r = el.getBoundingClientRect();
-      if (r.top < 70 || r.bottom > window.innerHeight - 220) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const pl = $('.player'); const bottom = pl ? pl.getBoundingClientRect().top : window.innerHeight;
+      if (r.top < 64 || r.bottom > bottom - 10) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }
     const pr = progress[R.book.id] || (progress[R.book.id] = {});
     pr.ch = R.ch; pr.pos = i; pr.max = Math.max(pr.max || 0, i + 1);
@@ -1097,16 +1187,17 @@
     if (!R) return;
     const r = settings.rate;
     $('#player-slot').innerHTML = `<div class="player"><div class="inner">
+      ${R.speedOpen ? `<div class="speedpop">${speedChips(r, 'pRate')}
+        <div class="speed-row"><span class="small">🐢</span><input type="range" min="0.3" max="2" step="0.05" value="${r}" data-input="rate"><span class="small">🐇</span><output dir="ltr">${r.toFixed(2)}×</output></div></div>` : ''}
       <div class="ctrls">
-        <button class="tog ${R.repeat ? 'on' : ''}" data-act="pRepeat" title="تكرار الجملة">🔁 تكرار</button>
+        <button class="tog ${R.repeat ? 'on' : ''}" data-act="pRepeat" title="تكرار الجملة" aria-label="تكرار">🔁</button>
+        <button class="tog ${R.shadow ? 'on' : ''}" data-act="pShadow" title="وقفة للترديد" aria-label="وقفة">🗣️</button>
         <button class="icon-btn" data-act="pPrev" aria-label="السابق">${I.prev}</button>
         <button class="big" data-act="pPlay" aria-label="تشغيل">${R.playing ? I.pause : I.play}</button>
         <button class="icon-btn" data-act="pNext" aria-label="التالي">${I.next}</button>
-        <button class="tog ${R.shadow ? 'on' : ''}" data-act="pShadow" title="وقفة للترديد">🗣️ وقفة</button>
-        <button class="tog ${R.hideAr ? '' : 'on'}" data-act="pAr" title="الترجمة">ع</button>
+        <button class="tog speedbtn ${R.speedOpen ? 'on' : ''}" data-act="pSpeedMenu" dir="ltr" aria-label="السرعة">${r.toFixed(2).replace(/0$/, '')}×</button>
+        <button class="tog ${R.hideAr ? '' : 'on'}" data-act="pAr" title="الترجمة" aria-label="الترجمة">ع</button>
       </div>
-      ${speedChips(r, 'pRate')}
-      <div class="speed-row"><span class="small">🐢</span><input type="range" min="0.3" max="2" step="0.05" value="${r}" data-input="rate"><span class="small">🐇</span><output dir="ltr">${r.toFixed(2)}×</output></div>
     </div></div>`;
   }
   const updatePlayer = renderPlayer;
@@ -1119,7 +1210,8 @@
     if (s === '3') { setRate(0.8); R.hideAr = false; R.shadow = true; }
     if (s === '4') { setRate(1); R.hideAr = true; R.shadow = false; }
     R.revealed = {}; R.repeat = false;
-    $$('.ar-line[data-i]').forEach((e) => e.classList.toggle('masked', R.hideAr));
+    $$('.ar-line[data-i], .ar-line[data-p]').forEach((e) => e.classList.toggle('masked', R.hideAr));
+    $$('.planrow [data-s]').forEach((b) => b.classList.toggle('on', b.dataset.s === s));
     $$('.steps button').forEach((b) => b.classList.toggle('on', b.dataset.s === s));
     renderPlayer();
     if (s === '2') { toast('📖 اقرأ مع الترجمة واضغط على أي كلمة لا تعرفها، ثم اضغط "أنهيت"'); setActive(0); }
@@ -1135,7 +1227,8 @@
         <button class="sp-btn" data-act="say" data-text="${esc(word)}" data-r="1">${I.speaker}</button>
         <button class="sp-btn" data-act="say" data-text="${esc(word)}" data-r="0.45" style="font-size:18px">🐢</button></div>
       <div class="word-ar" id="wAr">${info ? esc(info.ar) : '<span class="muted small">... جارٍ الترجمة</span>'}</div>
-      ${ctx ? `<div class="card" style="margin-bottom:12px"><div class="en small" style="font-size:15px">${esc(ctx.en)}</div>${ctx.ar ? `<div class="small muted">${esc(ctx.ar)}</div>` : ''}</div>` : ''}
+      ${ctx ? `<div class="card" style="margin-bottom:12px"><div class="en small" style="font-size:15px">${esc(ctx.en)}</div>${ctx.ar ? `<div class="small muted">${esc(ctx.ar)}</div>` : ''}
+        ${ctx.i != null && R ? `<button class="link" style="margin-top:6px" data-act="playFrom" data-i="${ctx.i}">▶ اقرأ من هذه الجملة</button>` : ''}</div>` : ''}
       <div class="actions">
         <button class="btn ${saved[k] ? 'ghost' : 'accent'}" id="wSave">${saved[k] ? '✓ في كلماتي' : '⭐ احفظ الكلمة'}</button>
         <button class="btn secondary" id="wSayAr">🔊 اسمع بالعربية</button>
@@ -1545,6 +1638,270 @@
     </div>`;
   };
 
+  // ---- Chatbot: guided dialogues (offline) + AI conversation partner (Claude, optional)
+  const DIALOGUES = window.DIALOGUES || [];
+  const RULES = window.GRAMMAR_RULES || [];
+  let dlgProg = store.get('dialogues', {});
+  const cap = (t) => t.replace(/^\s*[a-z]/, (c) => c.toUpperCase());
+  function grammarCheck(text) {
+    let out = text; const notes = [];
+    for (const [re, f, ar] of RULES) { if (re.test(out)) { out = out.replace(re, f); notes.push(ar); } }
+    return notes.length ? { fixed: cap(out), notes } : null;
+  }
+  const YES = /\b(yes|yeah|yep|sure|ok|okay|please|of course|i do|i would|why not)\b/i;
+  const NO = /\b(no|nope|not|nothing|that's all|that is all)\b/i;
+  function bestHint(text, hints) {
+    let best = null;
+    hints.forEach(([en, ar]) => { const c = compare(en, text); if (!best || c.score > best.score) best = { en, ar, score: c.score }; });
+    return best;
+  }
+  function fillSlots(t, slots) { return t.replace(/\{(\w+)\}/g, (m, k) => slots[k] || 'that'); }
+
+  let CH = null;
+  function chatBot(en, ar, extra) { CH.msgs.push(Object.assign({ who: 'bot', en, ar }, extra || {})); }
+  Views.dialogues = function () {
+    return `${topbar('💬 حوارات موجّهة', 'تكلّم مع الروبوت في مواقف حقيقية (بدون إنترنت)')}
+    <div class="page">
+      <div class="card small">🎯 الروبوت يلعب دورًا (نادل، طبيب، موظّف...) وأنت تجيب <b>بصوتك 🎤</b> أو بالكتابة. إذا لم تعرف ماذا تقول، اضغط 💡 لرؤية اقتراحات. يصحّح الروبوت الأخطاء الشائعة ويقترح صيغًا أفضل.</div>
+      ${DIALOGUES.map((d) => { const pr = dlgProg[d.id];
+        return `<button class="bigcard" data-act="go" data-v="chat" data-id="${d.id}"><span class="em">${d.emoji}</span>
+          <div class="grow"><b class="en">${esc(d.title)}</b> <span class="small muted">${esc(d.titleAr)}</span><small>${esc(d.goal)}</small></div>
+          <span class="level">${d.level}</span>${pr ? `<span class="badge ${pr.best >= 80 ? 'good' : ''}">${pr.best}%</span>` : ''}</button>`; }).join('')}
+      <button class="bigcard" data-act="go" data-v="aichat"><span class="em">🤖</span><div class="grow"><b>المحادثة الذكية (AI)</b><small>محادثة حرّة بلا حدود مع ذكاء اصطناعي يصحّح أخطاءك (يتطلّب مفتاح API)</small></div></button>
+    </div>`;
+  };
+
+  function startChat(d) {
+    CH = { d, i: 0, msgs: [], slots: {}, fails: 0, misses: 0, showHints: false, done: false, ok: 0, helped: 0, fixes: 0 };
+    chatBot(d.turns[0].bot[0], d.turns[0].bot[1]);
+  }
+  Views.chat = function (p) {
+    const d = DIALOGUES.find((x) => x.id === p.id); if (!d) return Views.dialogues();
+    if (!CH || CH.d !== d) startChat(d);
+    const turn = d.turns[CH.i];
+    return `${topbar(`${d.emoji} <span class="en">${esc(d.title)}</span>`, `${esc(d.titleAr)} · أنت تتكلّم مع: ${esc(d.partnerAr)}`, { right: `<button class="icon-btn" data-act="chatRestart" aria-label="من جديد">↺</button>` })}
+    <div class="page chatpage">
+      <div class="goal small">🎯 ${esc(d.goal)}</div>
+      <div class="msgs" id="msgs">${CH.msgs.map((m, k) => chatMsgHtml(m, k)).join('')}</div>
+      ${CH.done ? chatSummaryHtml() : ''}
+    </div>
+    ${CH.done ? '' : `<div class="chatbar">
+      ${CH.showHints && turn ? `<div class="hints">${turn.hints.map(([en, ar], k) => `<button class="hint" data-act="useHint" data-k="${k}"><span class="en">${esc(en)}</span><small>${esc(ar)}</small></button>`).join('')}</div>` : ''}
+      <div class="row" style="gap:6px">
+        <button class="icon-btn hintbtn ${CH.showHints ? 'on' : ''}" data-act="toggleHints" aria-label="اقتراحات">💡</button>
+        <input class="input en grow" id="chatIn" placeholder="Type or press 🎤..." autocomplete="off" autocapitalize="sentences">
+        <button class="sendbtn" data-act="chatSend" aria-label="إرسال">➤</button>
+        <button class="micbtn" data-act="chatMic" aria-label="تكلّم">${I.mic}</button>
+      </div></div>`}`;
+  };
+  Views.chat.after = function () {
+    const box = $('#msgs'); if (box) window.scrollTo(0, document.body.scrollHeight);
+    const inp = $('#chatIn'); if (inp) inp.onkeydown = (e) => { if (e.key === 'Enter') A.chatSend(); };
+    const last = CH && CH.msgs[CH.msgs.length - 1];
+    if (last && last.who === 'bot' && !last.spoken) { last.spoken = true; say(last.en); }
+  };
+  function chatMsgHtml(m, k) {
+    if (m.who === 'bot') return `<div class="msg bot"><div class="bub">
+      <div class="en">${tokenize(m.en)}</div>
+      ${m.showAr ? `<div class="ar small">${esc(m.ar || '')}</div>` : ''}
+      <div class="mtools"><button data-act="say" data-text="${esc(m.en)}">${I.speaker}</button><button data-act="say" data-text="${esc(m.en)}" data-r="0.5">🐢</button>
+        ${m.ar ? `<button data-act="msgAr" data-k="${k}">ع</button>` : ''}</div></div></div>`;
+    return `<div class="msg me"><div class="bub"><div class="en">${esc(m.en)}</div>
+      ${m.fix ? `<div class="fix"><div class="small">✏️ الأصحّ:</div><b class="en">${esc(m.fix)}</b>${m.fixAr ? `<div class="small">${mixed(m.fixAr)}</div>` : ''}
+        <button class="link" data-act="say" data-text="${esc(m.fix)}">🔊 استمع</button></div>` : ''}
+      ${m.better ? `<div class="better small">💡 صيغة أكثر طبيعية: <span class="en">${esc(m.better)}</span></div>` : ''}</div></div>`;
+  }
+  function chatSummaryHtml() {
+    const total = CH.ok + CH.misses; const pct = chatScore();
+    return `<div class="card center" style="margin-top:14px"><div style="font-size:44px">${pct >= 80 ? '🏆' : '👏'}</div>
+      <h3 style="margin:6px 0">أنهيت الحوار!</h3>
+      <div class="small muted">النتيجة ${pct}% · ردود مفهومة: ${CH.ok}/${total} · استعملت الاقتراحات ${CH.helped} مرّة · تصحيحات: ${CH.fixes}</div>
+      <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap;justify-content:center">
+        <button class="btn" data-act="chatRestart">↺ أعد الحوار</button>
+        <button class="btn secondary" data-act="go" data-v="dlgquiz" data-id="${CH.d.id}">✍️ تمرين: أكمل الحوار</button>
+        <button class="btn ghost" data-act="back">حوار آخر</button></div></div>`;
+  }
+  const chatScore = () => Math.max(0, Math.round(CH.ok / Math.max(1, CH.ok + CH.misses) * 100) - CH.helped * 10);
+  function chatAnswer(text) {
+    text = text.trim(); if (!text || !CH || CH.done) return;
+    const turn = CH.d.turns[CH.i];
+    const me = { who: 'me', en: text };
+    const g = grammarCheck(text);
+    if (g) { me.fix = g.fixed; me.fixAr = g.notes[0]; CH.fixes++; }
+    const norm = ' ' + normWords(text).join(' ') + ' ';
+    let ok = false, matched = null;
+    if (turn.kw) { matched = turn.kw.find((k) => norm.includes(' ' + k.toLowerCase() + ' ')); ok = !!matched; }
+    else if (turn.yesno) ok = YES.test(text) || NO.test(text) || normWords(text).length >= 3;
+    else ok = normWords(text).length >= 1;
+    CH.msgs.push(me);
+    if (!ok) {
+      CH.fails++; CH.misses++;
+      const h = turn.hints[0];
+      chatBot(`Sorry, I didn't understand. You can say: "${h[0]}"`, `عذرًا، لم أفهم. يمكنك أن تقول: «${h[1]}»`);
+      CH.showHints = true;
+      render(); return;
+    }
+    const best = bestHint(text, turn.hints);
+    if (!g && best && best.score < 0.6 && normWords(text).length < 3) me.better = best.en;
+    if (turn.slot) CH.slots[turn.slot] = matched || (turn.slot === 'name' ? (text.match(/(?:name is|i'm|i am|it's)\s+([A-Za-z-]+)/i) || [0, text.split(/\s+/).pop()])[1].replace(/[^A-Za-z-]/g, '') : text);
+    CH.ok++; addPoints(2);
+    let next = CH.i + 1;
+    if (turn.ifNo && NO.test(text) && !YES.test(text)) next += turn.ifNo;
+    CH.i = next; CH.fails = 0; CH.showHints = false;
+    if (CH.i >= CH.d.turns.length) {
+      chatBot(CH.d.end[0], CH.d.end[1]); CH.done = true;
+      const pct = chatScore();
+      dlgProg[CH.d.id] = { best: Math.max((dlgProg[CH.d.id] || {}).best || 0, pct), last: Date.now() }; store.set('dialogues', dlgProg);
+    } else {
+      const t = CH.d.turns[CH.i]; chatBot(fillSlots(t.bot[0], CH.slots), t.bot[1]);
+    }
+    render();
+  }
+
+  // ---- Exercise: complete the dialogue (choose the right reply)
+  let dq = null;
+  Views.dlgquiz = function (p) {
+    const d = DIALOGUES.find((x) => x.id === p.id);
+    if (!dq || dq.id !== d.id) {
+      const others = DIALOGUES.filter((x) => x.id !== d.id).flatMap((x) => x.turns.flatMap((t) => t.hints));
+      dq = { id: d.id, qs: d.turns.map((t) => { const right = t.hints[0]; return { bot: [fillSlots(t.bot[0], {}), t.bot[1]], right, opts: shuffle([right].concat(shuffle(others).slice(0, 2))) }; }), i: 0, score: 0, ans: null };
+    }
+    if (dq.i >= dq.qs.length) {
+      return `${topbar('أكمل الحوار', esc(d.title))}<div class="page"><div class="empty"><div class="em">${dq.score === dq.qs.length ? '🏆' : '👍'}</div><h2>${dq.score} / ${dq.qs.length}</h2>
+        <p>الآن أعد الحوار مع الروبوت بصوتك بدون اقتراحات!</p><button class="btn" data-act="go" data-v="chat" data-id="${d.id}">💬 إلى الحوار</button></div></div>`;
+    }
+    const q = dq.qs[dq.i];
+    return `${topbar('أكمل الحوار', esc(d.title))}
+    <div class="page">
+      <div class="counter">${dq.i + 1} / ${dq.qs.length} · ✔ ${dq.score}</div>
+      <div class="msg bot"><div class="bub"><div class="en">${esc(q.bot[0])}</div><div class="ar small">${esc(q.bot[1])}</div>
+        <div class="mtools"><button data-act="say" data-text="${esc(q.bot[0])}">${I.speaker}</button></div></div></div>
+      <p class="small muted">اختر أفضل ردّ:</p>
+      <div class="options">${q.opts.map((o, k) => { let cls = ''; if (dq.ans != null) { if (o === q.right) cls = 'right'; else if (k === dq.ans) cls = 'wrong'; }
+        return `<button class="opt ${cls}" data-act="dqAnswer" data-k="${k}" ${dq.ans != null ? 'disabled' : ''}><span class="en">${esc(o[0])}</span><div class="small muted">${esc(o[1])}</div></button>`; }).join('')}</div>
+      ${dq.ans != null ? `<div class="row" style="gap:8px;margin-top:12px"><button class="btn ghost grow" data-act="pronounce" data-text="${esc(q.right[0])}">${I.mic} قلها</button><button class="btn grow" data-act="dqNext">التالي ←</button></div>` : ''}
+    </div>`;
+  };
+
+  // ---- AI conversation partner (Claude). Needs the learner's own API key; calls go through the native SDK client.
+  const AI_MODES = [
+    ['free', '💬', 'محادثة حرّة', 'Free conversation about everyday life (family, work, hobbies, food, Tunisia, travel). Start by greeting the learner and asking one easy question.'],
+    ['role', '🎭', 'لعب أدوار', ''],
+    ['quiz', '🧩', 'اختبرني', 'Act as a friendly quiz master. Ask ONE short question at a time to test the learner\'s English at their level: the meaning of a word, choosing the correct form, or translating a short Arabic sentence into English. After each answer say whether it was right, give the right answer if needed (also in correction), then ask the next question. Start with the first question.'],
+    ['fix', '✍️', 'صحّح نصّي', 'The learner will send English sentences or short texts they wrote (messages, emails, posts). Put the fully corrected, natural version in correction, explain the main mistakes very briefly in explanation_ar, and in reply give one short encouraging comment plus one useful tip in simple English.']
+  ];
+  const AI_ROLES = [
+    ['A waiter in a café in Tunis; the learner is a customer.', 'نادل في مقهى'],
+    ['A receptionist at a hotel in London; the learner is checking in.', 'موظّف استقبال في فندق'],
+    ['A manager interviewing the learner for a job in an international company.', 'مقابلة عمل'],
+    ['A doctor; the learner is a patient who feels sick.', 'عند الطبيب'],
+    ['A British tourist visiting Tunisia who asks the learner for advice and directions.', 'سائح يطلب نصيحة'],
+    ['A new colleague at work, chatting during the coffee break.', 'زميل عمل جديد']
+  ];
+  let AI = { mode: 'free', role: 0, msgs: [], busy: false, started: false };
+  const aiKey = () => store.get('aiKey', '');
+  function aiSystem() {
+    const lvl = settings.pLevel === 'all' ? 'A2' : settings.pLevel;
+    const m = AI_MODES.find((x) => x[0] === AI.mode);
+    const task = AI.mode === 'role' ? `Role-play. You are: ${AI_ROLES[AI.role][0]} Stay in your role and make the scene realistic. Start the scene with your first line.` : m[3];
+    return `You are a friendly, patient English conversation partner inside a mobile app for an adult Tunisian learner. The learner's native language is Arabic (Tunisian dialect) and they also know some French. Their English level is ${lvl} (CEFR).
+
+${task}
+
+Rules for every answer:
+- reply: 1 to 3 short sentences in natural English, with vocabulary and grammar suited to level ${lvl}. Usually end with a simple question so the conversation continues. Be warm and encouraging.
+- correction: if the learner's last message had grammar, vocabulary or word-order mistakes, write the corrected natural version; if it was correct, write an empty string. Ignore punctuation and capital letters. If the learner wrote in Arabic or French, write how to say it in English.
+- explanation_ar: one short, simple sentence in Modern Standard Arabic explaining the main correction, or an empty string.
+- reply_ar: the Arabic translation of reply.
+- suggestions: two short natural English answers the learner could give next, at level ${lvl}.`;
+  }
+  Views.aichat = function () {
+    const key = aiKey();
+    if (!key) return `${topbar('🤖 المحادثة الذكية', 'محادثة حرّة مع ذكاء اصطناعي يصحّح أخطاءك')}
+      <div class="page">
+        <div class="card"><b>كيف تعمل؟</b>
+          <ul class="method" style="margin:8px 0 0">
+            <li>تتحدّث بالإنجليزية (بصوتك أو بالكتابة) مع ذكاء اصطناعي (Claude من شركة Anthropic).</li>
+            <li>بعد كل رسالة: ردّ بالإنجليزية مع ترجمته، تصحيح لأخطائك مع شرح بالعربية، واقتراحات لما تقوله بعد ذلك.</li>
+            <li>أوضاع: محادثة حرّة، لعب أدوار (مقهى، فندق، مقابلة عمل...)، اختبرني، صحّح نصّي.</li>
+          </ul></div>
+        <div class="card"><b>🔑 مفتاح API</b>
+          <p class="small">الميزة تتطلّب مفتاحك الخاص من <span class="en">console.anthropic.com</span> (حساب ← API Keys). الاستعمال مدفوع حسب عدد الرسائل (تكلفة صغيرة لكل رسالة تُخصم من رصيدك هناك). يُحفظ المفتاح على هاتفك فقط، وتُرسل رسائل المحادثة إلى Anthropic لتوليد الردود.</p>
+          <input class="input en" id="aiKeyIn" placeholder="sk-ant-..." autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button class="btn block" style="margin-top:10px" data-act="aiSaveKey">💾 حفظ المفتاح</button></div>
+        <div class="card small muted">💡 لا تملك مفتاحًا؟ استعمل <b>الحوارات الموجّهة</b> 💬: تعمل مجانًا وبدون إنترنت.
+          <button class="btn secondary block" style="margin-top:8px" data-act="go" data-v="dialogues">💬 الحوارات الموجّهة</button></div>
+      </div>`;
+    const last = [...AI.msgs].reverse().find((m) => m.who === 'bot');
+    return `${topbar('🤖 المحادثة الذكية', `المستوى ${settings.pLevel === 'all' ? 'A2' : settings.pLevel} · Claude`, { right: `<button class="icon-btn" data-act="aiReset" aria-label="محادثة جديدة">↺</button>` })}
+    <div class="page chatpage">
+      <div class="chips">${AI_MODES.map(([k, em, t]) => `<button class="chip ${AI.mode === k ? 'on' : ''}" data-act="aiMode" data-m="${k}">${em} ${t}</button>`).join('')}</div>
+      ${AI.mode === 'role' ? `<div class="chips" style="margin-top:8px">${AI_ROLES.map(([, t], k) => `<button class="chip ${AI.role === k ? 'on' : ''}" data-act="aiRole" data-r="${k}">${t}</button>`).join('')}</div>` : ''}
+      <div class="msgs" id="msgs">${AI.msgs.map((m, k) => aiMsgHtml(m, k)).join('')}
+        ${AI.busy ? '<div class="msg bot"><div class="bub typing">● ● ●</div></div>' : ''}</div>
+    </div>
+    <div class="chatbar">
+      ${last && last.sug && last.sug.length && !AI.busy ? `<div class="hints">${last.sug.map((s) => `<button class="hint" data-act="aiSug" data-t="${esc(s)}"><span class="en">${esc(s)}</span></button>`).join('')}</div>` : ''}
+      <div class="row" style="gap:6px">
+        <input class="input en grow" id="chatIn" placeholder="${AI.mode === 'fix' ? 'Write your English text...' : 'Type or press 🎤...'}" autocomplete="off" ${AI.busy ? 'disabled' : ''}>
+        <button class="sendbtn" data-act="aiSend" ${AI.busy ? 'disabled' : ''} aria-label="إرسال">➤</button>
+        <button class="micbtn" data-act="aiMic" ${AI.busy ? 'disabled' : ''} aria-label="تكلّم">${I.mic}</button>
+      </div></div>`;
+  };
+  Views.aichat.after = function () {
+    window.scrollTo(0, document.body.scrollHeight);
+    const inp = $('#chatIn'); if (inp) inp.onkeydown = (e) => { if (e.key === 'Enter') A.aiSend(); };
+    if (aiKey() && !AI.started) { AI.started = true; aiOpen(); }
+    const last = AI.msgs[AI.msgs.length - 1];
+    if (last && last.who === 'bot' && !last.spoken) { last.spoken = true; say(last.en); }
+  };
+  function aiMsgHtml(m, k) {
+    if (m.who === 'bot') return `<div class="msg bot"><div class="bub ${m.err ? 'err' : ''}"><div class="${m.err ? '' : 'en'}">${m.err ? esc(m.en) : tokenize(m.en)}</div>
+      ${m.showAr && m.ar ? `<div class="ar small">${esc(m.ar)}</div>` : ''}
+      ${m.err ? '' : `<div class="mtools"><button data-act="say" data-text="${esc(m.en)}">${I.speaker}</button><button data-act="say" data-text="${esc(m.en)}" data-r="0.5">🐢</button>${m.ar ? `<button data-act="aiAr" data-k="${k}">ع</button>` : ''}</div>`}</div></div>`;
+    return chatMsgHtml(m, k);
+  }
+  function aiHistory() {
+    const h = [];
+    AI.msgs.forEach((m) => { if (m.err) return; if (m.who === 'me') h.push({ role: 'user', text: m.en }); else if (m.raw) h.push({ role: 'assistant', text: m.raw }); });
+    if (!h.length || h[0].role !== 'user') h.unshift({ role: 'user', text: AI.mode === 'fix' ? 'Hello! I will send you my texts.' : "Hello! Let's start." });
+    return h.slice(-24);
+  }
+  function aiCall() {
+    return new Promise((resolve) => {
+      if (!(Native && Native.aiChat)) { resolve({ code: 'web' }); return; }
+      const cb = 'a' + (++aiSeq); aiPending[cb] = resolve;
+      Native.aiChat(aiKey(), aiSystem(), JSON.stringify(aiHistory()), cb);
+    });
+  }
+  const AI_ERR = { auth: '🔑 المفتاح غير صالح. تحقّق منه في الإعدادات.', rate: '⏳ طلبات كثيرة. انتظر قليلًا ثم أعد المحاولة.', network: '📶 تعذّر الاتصال. تحقّق من الإنترنت.', refusal: '🙏 لا يمكن الردّ على هذه الرسالة. جرّب موضوعًا آخر.', bad: '⚠️ خطأ في الطلب. ابدأ محادثة جديدة (↺).', server: '⚠️ خطأ مؤقّت في الخادم. أعد المحاولة.', web: 'هذه الميزة متاحة في تطبيق أندرويد فقط.' };
+  async function aiTurn() {
+    AI.busy = true; render();
+    const r = await aiCall();
+    AI.busy = false;
+    if (r.json) {
+      let o; try { o = JSON.parse(r.json); } catch (e) { o = null; }
+      if (o) {
+        const me = [...AI.msgs].reverse().find((m) => m.who === 'me');
+        if (me && o.correction && normWords(o.correction).join(' ') !== normWords(me.en).join(' ')) { me.fix = o.correction; me.fixAr = o.explanation_ar || ''; }
+        AI.msgs.push({ who: 'bot', en: o.reply || '', ar: o.reply_ar || '', sug: Array.isArray(o.suggestions) ? o.suggestions.slice(0, 3) : [], raw: r.json });
+        addPoints(2);
+      }
+    } else AI.msgs.push({ who: 'bot', en: AI_ERR[r.code] || AI_ERR.server, err: true });
+    if (current().name === 'aichat') render();
+  }
+  function aiOpen() {
+    AI.msgs = [];
+    if (AI.mode === 'fix') { AI.msgs.push({ who: 'bot', en: 'Send me any English sentence or text you wrote, and I will correct it for you.', ar: 'أرسل لي أيّ جملة أو نص كتبته بالإنجليزية وسأصحّحه لك.', sug: ['I am agree with you.', 'Yesterday I go to the beach with my friends.'] }); render(); return; }
+    aiTurn();
+  }
+  function aiSendText(t) {
+    t = t.trim(); if (!t || AI.busy) return;
+    AI.msgs.push({ who: 'me', en: t });
+    aiTurn();
+  }
+  let aiSeq = 0; const aiPending = {};
+
   // ---- Words
   let wordsTab = 'themes';
   Views.words = function () {
@@ -1635,8 +1992,12 @@
       ['speak', '', '🗣️', 'النطق السريع', 'جملة عشوائية: استمع وردّد واحصل على تقييم'],
       ['translate', '', '🌐', 'الترجمة', 'ترجم أي كلمة أو نص واستمع إليه']
     ];
-    return `${topbar('تمارين', 'تمرّن كل يوم', { back: false })}
+    return `${topbar('تدرّب', 'محادثة مع الروبوت وتمارين يومية', { back: false })}
     <div class="page">
+      <div class="section-title" style="margin-top:4px">💬 المحادثة</div>
+      <button class="bigcard" data-act="go" data-v="dialogues" style="background:var(--primary-soft)"><span class="em">💬</span><div class="grow"><b>حوارات موجّهة مع الروبوت</b><small>${DIALOGUES.length} مواقف: مقهى، فندق، طبيب، مقابلة عمل... بصوتك، مع تصحيح · بدون إنترنت</small></div></button>
+      <button class="bigcard" data-act="go" data-v="aichat"><span class="em">🤖</span><div class="grow"><b>المحادثة الذكية (AI)</b><small>محادثة حرّة، لعب أدوار، اختبار، تصحيح نصوصك ${aiKey() ? '· ✅ جاهزة' : '· تتطلّب مفتاح API'}</small></div></button>
+      <div class="section-title">🎯 التمارين</div>
       ${items.map(([v, mode, em, t, d]) => `<button class="book" ${v === 'studioLast' ? 'data-act="studioLast"' : `data-act="go" data-v="${v}" data-mode="${mode}"`}>
         <div class="cover" style="background:var(--primary-soft);width:56px;height:56px">${em}</div>
         <div class="grow"><h3>${t}</h3><div class="small muted">${d}</div></div></button>`).join('')}
@@ -1829,10 +2190,14 @@
           <div class="chips">${[['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']].map(([s, l]) => `<button class="chip ${settings.theme === s ? 'on' : ''}" data-act="themeSet" data-s="${s}">${l}</button>`).join('')}</div></div>
       </div>
       <div class="card">
+        <div class="setting"><div class="grow"><b>🤖 المحادثة الذكية (AI)</b><div class="small muted">${aiKey() ? '✅ مفتاح API محفوظ على هذا الهاتف' : 'لم تُضف مفتاح API بعد'}</div></div>
+          ${aiKey() ? '<button class="btn ghost" data-act="aiForgetKey">حذف المفتاح</button>' : '<button class="btn secondary" data-act="go" data-v="aichat">إضافة</button>'}</div>
+      </div>
+      <div class="card">
         <div class="setting"><div class="grow"><b>إعادة البرنامج من البداية</b><div class="small muted">يحذف تقدّم برنامج 30 يومًا فقط</div></div><button class="btn ghost" data-act="resetProg">إعادة</button></div>
         <div class="setting"><div class="grow"><b>إعادة ضبط كل التقدّم</b><div class="small muted">يحذف الكلمات المحفوظة والتقدّم (لا يحذف كتبك)</div></div><button class="btn danger" data-act="reset">حذف</button></div>
       </div>
-      <p class="center small muted">إنجليزي بالعربي · الإصدار 3.0</p>
+      <p class="center small muted">إنجليزي بالعربي · الإصدار 4.0</p>
     </div>`;
   };
 
@@ -1884,6 +2249,8 @@
       if (v === 'soundquiz') sq = null;
       if (v === 'soundspeak') ss = null;
       if (v === 'gquiz') gq = null;
+      if (v === 'chat') CH = null;
+      if (v === 'dlgquiz') dq = null;
       go(v, d);
     },
     openInfo: (el) => {
@@ -1938,8 +2305,9 @@
     word: (el) => {
       let ctx = null;
       const s = el.closest('.sent');
-      if (s && R) ctx = R.sents[+s.dataset.i];
+      if (s && R) ctx = Object.assign({ i: +s.dataset.i }, R.sents[+s.dataset.i]);
       else if (ST && el.closest('#stS')) ctx = ST.sents[ST.i];
+      else if (el.closest('.msg.bot')) { const b = el.closest('.bub'); ctx = { en: b.querySelector('.en').textContent, ar: '' }; }
       wordSheet(el.dataset.w, ctx);
     },
     playS: (el) => { const i = +el.dataset.i; const wasPlaying = R.playing; pauseReader(); if (wasPlaying && i === R.idx) return; setActive(i); playReader(i); },
@@ -1968,8 +2336,26 @@
     pPrev: () => { const p = R.playing; pauseReader(); const i = Math.max(0, R.idx - 1); setActive(i); if (p) playReader(i); },
     pRepeat: () => { R.repeat = !R.repeat; toast(R.repeat ? '🔁 تكرار الجملة الحالية' : 'إيقاف التكرار'); renderPlayer(); },
     pShadow: () => { R.shadow = !R.shadow; toast(R.shadow ? '🗣️ وقفة بعد كل جملة لتردّدها' : 'إيقاف الوقفة'); renderPlayer(); },
-    pAr: () => { R.hideAr = !R.hideAr; R.revealed = {}; $$('.ar-line[data-i]').forEach((e) => e.classList.toggle('masked', R.hideAr)); renderPlayer(); },
+    pAr: () => { R.hideAr = !R.hideAr; R.revealed = {}; $$('.ar-line[data-i], .ar-line[data-p]').forEach((e) => e.classList.toggle('masked', R.hideAr)); renderPlayer(); toast(R.hideAr ? 'الترجمة مخفية: اضغط على السطر لكشفه' : 'الترجمة ظاهرة'); },
     pRate: (el) => { setRate(+el.dataset.r); renderPlayer(); if (R.playing) playReader(R.idx); },
+    bookMode: () => { settings.bookMode = !settings.bookMode; saveSettings(); toast(settings.bookMode ? '📄 عرض الكتاب: النص كفقرات متّصلة' : '☰ عرض الجمل: جملة بجملة مع الأزرار'); replaceTop({ id: R.book.id, ch: R.ch }); },
+    pSpeedMenu: () => { R.speedOpen = !R.speedOpen; renderPlayer(); },
+    planHelp: () => sheet(`<h3 style="margin-top:0">💡 خطة الدرس في 4 خطوات</h3>${STEPS.map(([k, em, t, d]) => `<div class="task" style="margin-bottom:8px"><b style="font-size:22px">${em}</b><div class="grow"><b>${k}. ${t}</b><div class="small muted">${d}</div></div><button class="btn sm" data-act="stepFromSheet" data-s="${k}">ابدأ</button></div>`).join('')}`),
+    stepFromSheet: (el) => { closeSheet(); applyStep(el.dataset.s); },
+    playFrom: (el) => { closeSheet(); const i = +el.dataset.i; pauseReader(); setActive(i); playReader(i); },
+    revealP: (el) => {
+      const pi = +el.dataset.p;
+      if (el.classList.contains('masked')) { R.revealed['p' + pi] = true; el.classList.remove('masked'); }
+      else sayAr(el.textContent);
+    },
+    trPara: async (el) => {
+      const from = +el.dataset.from, n = +el.dataset.n; const r = R;
+      el.disabled = true; el.textContent = '... جارٍ الترجمة';
+      try {
+        for (let i = from; i < from + n; i++) { if (!r.sents[i].ar) { const t = await translate(r.sents[i].en); r.sents[i].ref[1] = t; r.sents[i].ar = t; } }
+        persistBook(r.book); if (R === r) refreshSentence(from);
+      } catch (e) { el.disabled = false; el.textContent = '⚠️ تعذّرت الترجمة، أعد المحاولة'; }
+    },
     togglePlan: () => { settings.planOpen = !settings.planOpen; saveSettings(); const pl = $('.plan'); if (pl) pl.outerHTML = planHtml(); },
     step: (el) => applyStep(el.dataset.s),
     finishBook: () => { pauseReader(); finishBook(); },
@@ -2084,6 +2470,35 @@
       render(); say(ST.sents[ST.i].en);
     },
     stRestart: () => { closeSheet(); ST.i = 0; ST.res = null; render(); },
+
+    // chat (guided)
+    toggleHints: () => { CH.showHints = !CH.showHints; render(); },
+    useHint: (el) => { const h = CH.d.turns[CH.i].hints[+el.dataset.k]; const i = $('#chatIn'); if (i) i.value = h[0]; CH.helped++; say(h[0]); },
+    chatSend: () => { const i = $('#chatIn'); if (i) chatAnswer(i.value); },
+    chatMic: async () => {
+      const alts = await listenSpeech(); if (!alts || !CH) { if (!alts) toast('لم أسمع شيئًا. حاول مرة أخرى.'); return; }
+      const turn = CH.d.turns[CH.i];
+      const pickAlt = turn && turn.kw ? (alts.find((a) => turn.kw.some((k) => (' ' + normWords(a).join(' ') + ' ').includes(' ' + k + ' '))) || alts[0]) : alts[0];
+      chatAnswer(pickAlt);
+    },
+    chatRestart: () => { const d = CH.d; startChat(d); CH.noHints = true; render(true); },
+    msgAr: (el) => { const m = CH.msgs[+el.dataset.k]; m.showAr = !m.showAr; render(); },
+    dqAnswer: (el) => { const q = dq.qs[dq.i]; dq.ans = +el.dataset.k; if (q.opts[dq.ans] === q.right) { dq.score++; addPoints(2); } render(); say(q.right[0]); },
+    dqNext: () => { dq.i++; dq.ans = null; render(); },
+    // chat (AI)
+    aiSaveKey: () => {
+      const k = ($('#aiKeyIn').value || '').trim();
+      if (!/^sk-ant-/.test(k)) { toast('المفتاح يبدأ عادةً بـ sk-ant-'); return; }
+      store.set('aiKey', k); AI.started = false; toast('✅ تمّ حفظ المفتاح'); render();
+    },
+    aiMode: (el) => { AI.mode = el.dataset.m; AI.started = true; aiOpen(); },
+    aiRole: (el) => { AI.role = +el.dataset.r; aiOpen(); },
+    aiReset: () => aiOpen(),
+    aiSend: () => { const i = $('#chatIn'); if (i) aiSendText(i.value); },
+    aiSug: (el) => { const i = $('#chatIn'); if (i) { i.value = el.dataset.t; i.focus(); } say(el.dataset.t); },
+    aiMic: async () => { const alts = await listenSpeech(); if (alts) aiSendText(alts[0]); else toast('لم أسمع شيئًا. حاول مرة أخرى.'); },
+    aiAr: (el) => { const m = AI.msgs[+el.dataset.k]; m.showAr = !m.showAr; render(); },
+    aiForgetKey: () => { if (!confirm('حذف مفتاح API من هذا الهاتف؟')) return; store.set('aiKey', ''); AI = { mode: 'free', role: 0, msgs: [], busy: false, started: false }; toast('تمّ الحذف'); render(); },
 
     // basics
     letter: (el) => letterSheet(+el.dataset.i),

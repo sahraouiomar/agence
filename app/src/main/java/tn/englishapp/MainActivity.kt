@@ -36,6 +36,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.concurrent.Executors
 
 /**
  * Hosts the web UI (assets/www) and exposes native features to it through `window.Android`:
@@ -57,6 +58,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingMic: PermissionRequest? = null
     private val publicDir by lazy { File(filesDir, "public").apply { mkdirs() } }
+    private val aiExecutor = Executors.newSingleThreadExecutor()
+    private var tutor: TutorClient? = null
+    private var tutorKey: String? = null
 
     private val fileLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
@@ -324,6 +328,34 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }.start()
         }
 
+        /**
+         * One turn with the AI conversation partner (Claude). history = JSON array of {role, text}.
+         * Result -> __native.onAi(cb, json|null, errorCode|null).
+         */
+        @JavascriptInterface
+        fun aiChat(apiKey: String, system: String, historyJson: String, cb: String) {
+            val q = JSONObject.quote(cb)
+            aiExecutor.execute {
+                val result = try {
+                    if (tutor == null || tutorKey != apiKey) {
+                        tutor?.close()
+                        tutor = TutorClient(apiKey); tutorKey = apiKey
+                    }
+                    val arr = JSONArray(historyJson)
+                    val turns = (0 until arr.length()).map {
+                        val o = arr.getJSONObject(it)
+                        TutorClient.Turn(o.optString("role"), o.optString("text"))
+                    }
+                    tutor!!.reply(system, turns)
+                } catch (e: Exception) {
+                    TutorClient.Result(code = "network", message = e.message)
+                }
+                val json = result.json?.let { JSONObject.quote(it) } ?: "null"
+                val code = result.code?.let { JSONObject.quote(it) } ?: "null"
+                js("window.__native && __native.onAi($q, $json, $code)")
+            }
+        }
+
         @JavascriptInterface
         fun deleteFile(path: String) {
             if (path.contains("..")) return
@@ -370,6 +402,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         tts?.shutdown()
+        aiExecutor.shutdown()
+        tutor?.close()
         if (::web.isInitialized) web.destroy()
         super.onDestroy()
     }

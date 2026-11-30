@@ -10,7 +10,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
@@ -76,6 +78,83 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (!granted) js("window.__native && __native.onNotifDenied && __native.onNotifDenied()")
         }
+
+    // ---------- in-app speech recognition (no Google pop-up covering the text) ----------
+    private var recognizer: SpeechRecognizer? = null
+    private var srId: String? = null
+    private var srContinuous = false
+    private var srStopping = false
+    private var srBusyRetries = 0
+    private var lastRms = 0L
+
+    private val srPermLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) startRecognizer() else { srEvent("error", JSONObject.quote("permission")); srId = null }
+        }
+
+    private fun srEvent(type: String, data: String) {
+        val id = srId ?: return
+        js("window.__native && __native.onSR && __native.onSR(${JSONObject.quote(id)}, '$type', $data)")
+    }
+
+    private val srListener = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) { srBusyRetries = 0; srEvent("ready", "null") }
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {
+            val now = System.currentTimeMillis()
+            if (now - lastRms > 120) { lastRms = now; srEvent("level", rmsdB.toString()) }
+        }
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onPartialResults(partial: Bundle?) {
+            val t = partial?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+            if (t.isNotBlank()) srEvent("partial", JSONObject.quote(t))
+        }
+        override fun onResults(results: Bundle?) {
+            val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: arrayListOf()
+            srEvent("final", JSONArray(list).toString())
+            if (srContinuous && !srStopping) main.postDelayed({ if (srId != null && !srStopping) startRecognizer() }, 150)
+            else { srEvent("end", "null"); srId = null }
+        }
+        override fun onError(error: Int) {
+            val silence = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+            if (srContinuous && !srStopping && silence) { main.postDelayed({ if (srId != null && !srStopping) startRecognizer() }, 150); return }
+            if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY && srBusyRetries < 3 && !srStopping) {
+                srBusyRetries++; recognizer?.cancel(); main.postDelayed({ if (srId != null) startRecognizer() }, 400); return
+            }
+            val name = when (error) {
+                SpeechRecognizer.ERROR_NO_MATCH -> "nomatch"
+                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "timeout"
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "permission"
+                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "network"
+                else -> "error$error"
+            }
+            srEvent("error", JSONObject.quote(name)); srEvent("end", "null"); srId = null
+        }
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+    }
+
+    private fun startRecognizer() {
+        val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it; it.setRecognitionListener(srListener) }
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            if (srContinuous) {
+                // reading a paragraph: allow short pauses between sentences
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
+            }
+        }
+        try { r.startListening(i) } catch (e: Exception) { srEvent("error", JSONObject.quote("start")); srEvent("end", "null"); srId = null }
+    }
+
+    private fun stopRecognizer() {
+        srStopping = true
+        recognizer?.stopListening() // delivers the final result for what was already said
+    }
 
     private val micLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -431,6 +510,29 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             File(publicDir, path).delete()
         }
 
+        /** True when an in-app recognition service exists (otherwise the app falls back to the Google dialog). */
+        @JavascriptInterface
+        fun srAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(this@MainActivity)
+
+        /**
+         * Start listening inside the app (no pop-up). continuous = keep listening across pauses (read-aloud mode).
+         * Events -> __native.onSR(id, type, data): ready | level | partial | final | error | end
+         */
+        @JavascriptInterface
+        fun srStart(lang: String, id: String, continuous: Boolean) {
+            main.post {
+                tts?.stop()
+                recognizer?.cancel()
+                srId = id; srContinuous = continuous; srStopping = false; srBusyRetries = 0
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    srPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                } else startRecognizer()
+            }
+        }
+
+        @JavascriptInterface
+        fun srStop() { main.post { stopRecognizer() } }
+
         /** Launch speech recognition. lang = "en-US". Results -> __native.onSpeech(cb, [alternatives]). */
         @JavascriptInterface
         fun listen(lang: String, cb: String) {
@@ -455,6 +557,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     override fun onPause() {
         super.onPause()
         tts?.stop()
+        if (srId != null) { srStopping = true; recognizer?.cancel(); srEvent("end", "null"); srId = null }
         if (::web.isInitialized) {
             web.evaluateJavascript("window.onAppPause && onAppPause()", null)
             web.onPause()
@@ -472,6 +575,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         tts?.shutdown()
         aiExecutor.shutdown()
+        recognizer?.destroy()
         tutor?.close()
         if (::web.isInitialized) web.destroy()
         super.onDestroy()

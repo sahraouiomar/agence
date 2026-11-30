@@ -11,8 +11,8 @@ android {
         applicationId = "tn.englishapp.arabi"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "5.0"
+        versionCode = 7
+        versionName = "5.1"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 

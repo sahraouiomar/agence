@@ -293,17 +293,87 @@
 
   // ---------------------------------------------------------------- speech recognition
   let spSeq = 0; const spPending = {};
-  function listenSpeech() {
+  // In-app listening: a small strip at the bottom of the screen, so the text stays visible while you speak.
+  const micPill = {
+    el: null,
+    show(label) {
+      this.hide();
+      const d = document.createElement('div'); d.className = 'micpill';
+      d.innerHTML = `<span class="mp-dot"></span><div class="grow"><b class="mp-label"></b><div class="mp-text en"></div><i class="mp-level"><b></b></i></div><button class="mp-stop" data-act="srStop" aria-label="إيقاف">${I.stop}</button>`;
+      d.querySelector('.mp-label').textContent = label || '🎙️ تكلّم الآن...';
+      document.body.appendChild(d); this.el = d;
+    },
+    text(t) { if (this.el) this.el.querySelector('.mp-text').textContent = t; },
+    level(v) { if (this.el) this.el.querySelector('.mp-level b').style.width = Math.max(4, Math.min(100, (v + 2) * 9)) + '%'; },
+    ready() { if (this.el) this.el.classList.add('ready'); },
+    hide() { if (this.el) this.el.remove(); this.el = null; }
+  };
+  let srSeq = 0;
+  const SR = {
+    active: null, web: null,
+    nativeOk: () => !!(Native && Native.srStart && (!Native.srAvailable || Native.srAvailable())),
+    start(opts) {
+      this.abort();
+      Speech.stop(); Rec.stopPlayback();
+      const id = 'r' + (++srSeq);
+      this.active = Object.assign({ id }, opts);
+      micPill.show(opts.label);
+      if (this.nativeOk()) { Native.srStart('en-US', id, !!opts.continuous); return; }
+      const C = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!C) { toast('التعرّف على الصوت غير متوفّر في هذا الجهاز'); this._end(id, 'unsupported'); return; }
+      const r = new C(); this.web = r;
+      r.lang = 'en-US'; r.interimResults = true; r.continuous = !!opts.continuous; r.maxAlternatives = 5;
+      r.onstart = () => this._event(id, 'ready');
+      r.onresult = (e) => {
+        for (let k = e.resultIndex || 0; k < e.results.length; k++) {
+          const res = e.results[k];
+          if (res.isFinal || res.isFinal === undefined) this._event(id, 'final', Array.from(res).map((x) => x.transcript));
+          else this._event(id, 'partial', res[0].transcript);
+        }
+      };
+      r.onerror = (e) => this._event(id, 'error', e.error);
+      r.onend = () => {
+        const a = this.active; if (!a || a.id !== id) return;
+        if (a.continuous && !a.stopping) { try { r.start(); return; } catch (x) { /* fall through */ } }
+        this._end(id, 'end');
+      };
+      try { r.start(); } catch (e) { this._end(id, 'error'); }
+    },
+    // Stop listening but keep what was already said (a final result usually follows).
+    stop() {
+      const a = this.active; if (!a || a.stopping) return;
+      a.stopping = true;
+      if (this.nativeOk()) Native.srStop(); else if (this.web) { try { this.web.stop(); } catch (e) { /* ignore */ } }
+      setTimeout(() => this._end(a.id, 'stopped'), 2500);
+    },
+    abort() { const a = this.active; if (!a) return; a.stopping = true; if (this.nativeOk()) Native.srStop(); else if (this.web) { try { this.web.abort(); } catch (e) { /* ignore */ } } this._end(a.id, 'aborted'); },
+    _event(id, type, data) {
+      const a = this.active; if (!a || a.id !== id) return;
+      if (type === 'ready') micPill.ready();
+      else if (type === 'level') micPill.level(+data);
+      else if (type === 'partial') { micPill.text(data); if (a.onPartial) a.onPartial(data); }
+      else if (type === 'final') { micPill.text((data && data[0]) || ''); if (a.onFinal) a.onFinal(data || []); if (!a.continuous || a.stopping) this._end(id, 'done'); }
+      else if (type === 'error') {
+        if (a.continuous && !a.stopping && /no-speech|nomatch|no-match|timeout|aborted/.test(String(data))) return;
+        if (String(data) === 'permission' || String(data) === 'not-allowed') toast('🎙️ اسمح للتطبيق باستعمال الميكروفون من إعدادات الهاتف');
+        else if (String(data) === 'network') toast('📶 التعرّف على الصوت يحتاج إلى الإنترنت في هذا الهاتف');
+        this._end(id, 'error');
+      } else if (type === 'end') { if (!a.continuous || a.stopping) this._end(id, 'end'); }
+    },
+    _end(id, why) {
+      const a = this.active; if (!a || a.id !== id) return;
+      this.active = null; this.web = null; micPill.hide();
+      if (a.onEnd) a.onEnd(why);
+    }
+  };
+  // One utterance → list of alternatives (or null). Used by every "speak and get corrected" button.
+  function listenSpeech(label) {
     return new Promise((resolve) => {
-      if (Native && Native.listen) {
+      if (Native && Native.listen && !SR.nativeOk()) { // very old phones: Google dialog as a last resort
         const cb = 's' + (++spSeq); spPending[cb] = resolve; Native.listen('en-US', cb); return;
       }
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) { toast('التعرّف على الصوت غير متوفّر في هذا الجهاز'); resolve(null); return; }
-      const r = new SR(); r.lang = 'en-US'; r.maxAlternatives = 5;
-      r.onresult = (e) => resolve(Array.from(e.results[0]).map((x) => x.transcript));
-      r.onerror = () => resolve(null);
-      r.start(); toast('🎤 تكلّم الآن...');
+      let got = null;
+      SR.start({ continuous: false, label: label || '🎙️ تكلّم الآن... (اضغط ⏹ عند الانتهاء)', onFinal: (alts) => { if (alts && alts.length) got = alts; }, onEnd: () => resolve(got) });
     });
   }
 
@@ -345,6 +415,7 @@
     onReady() { if (current() && current().name === 'settings') render(); },
     onTts(id, type, s, e) { Speech._event(id, type, s, e); },
     onTranslate(cb, out, err) { const f = trPending[cb]; delete trPending[cb]; if (f) f(out, err); },
+    onSR(id, type, data) { SR._event(id, type, data); },
     onSpeech(cb, arr) { const f = spPending[cb]; delete spPending[cb]; if (f) f(arr && arr.length ? arr : null); },
     onDownload(cb, path, err) { const f = dlPending[cb]; delete dlPending[cb]; if (f) f(path, err); },
     onAi(cb, json, code) { const f = aiPending[cb]; delete aiPending[cb]; if (f) f({ json, code }); }
@@ -730,6 +801,7 @@
   function replaceTop(params) { leaveView(); stack[stack.length - 1].params = params; render(true); }
   function leaveView() {
     closeSheet();
+    if (SR.active) SR.abort();
     if (R) { stopReader(); R = null; }
     if (ST) { if (Rec.active) Rec.stop(); Object.values(ST.recs).forEach((u) => URL.revokeObjectURL(u)); ST = null; }
     Speech.stop(); Rec.stopPlayback(); quiz = null; abcToken++;
@@ -739,7 +811,7 @@
     if (stack.length > 1 || current().name !== 'home') { back(); return true; }
     return false;
   };
-  window.onAppPause = function () { appPaused = true; if (R && R.playing) pauseReader(); if (Rec.active && ST) A.recToggle(); };
+  window.onAppPause = function () { appPaused = true; if (SR.active) SR.stop(); if (R && R.playing) pauseReader(); if (Rec.active && ST) A.recToggle(); };
   window.onAppResume = function () { appPaused = false; lastInteract = Date.now(); };
 
   function render(scrollTop) {
@@ -1099,7 +1171,7 @@
     ['4', '🚀', 'سرعة عادية', 'سرعة 1.0 بدون ترجمة: هل تفهم كل شيء؟']
   ];
   function planHtml() {
-    return `<div class="planrow"><span class="small muted">💡 الخطوات:</span>
+    return `<div class="planrow"><button class="chip readchip" data-act="raStart">🎤 اقرأ أنت بصوتك</button><span class="small muted">💡 الخطوات:</span>
       ${STEPS.map(([k, em, t]) => `<button class="chip" data-act="step" data-s="${k}">${em} ${t}</button>`).join('')}
       <button class="chip" data-act="planHelp" aria-label="شرح">؟</button></div>`;
   }
@@ -1141,15 +1213,16 @@
     R.idx = i;
     const el = $('#s' + i); if (!el) return;
     el.classList.add('active');
-    const t = $('.tools', el);
+    const t = R.ra ? null : $('.tools', el); // read-aloud: keep the text compact
     if (t) t.classList.remove('hidden');
     if (t) t.innerHTML = `<button data-act="sayS" data-i="${i}" data-r="1">${I.speaker} عادي</button>
       <button data-act="sayS" data-i="${i}" data-r="0.55">🐢 ببطء</button>
       <button data-act="shadowS" data-i="${i}">${I.mic} ردّد وصحّح نطقك</button>
-      <button data-act="saveSent" data-i="${i}">⭐ احفظ الجملة</button>`;
+      <button data-act="saveSent" data-i="${i}">⭐ احفظ الجملة</button>
+      <button data-act="raFrom" data-i="${i}">📖 اقرأ من هنا بصوتك</button>`;
     if (scroll !== false) {
       const r = el.getBoundingClientRect();
-      const pl = $('.player'); const bottom = pl ? pl.getBoundingClientRect().top : window.innerHeight;
+      const pl = $('.micpill') || $('.player'); const bottom = pl ? pl.getBoundingClientRect().top : window.innerHeight;
       if (r.top < 64 || r.bottom > bottom - 10) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }
     const pr = progress[R.book.id] || (progress[R.book.id] = {});
@@ -1215,6 +1288,86 @@
       </div></div>`);
   }
 
+  // ---- Read aloud: the learner reads the text aloud, the app follows the voice word by word
+  const lev = (a, b) => {
+    if (Math.abs(a.length - b.length) > 1) return 2;
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  };
+  const wordMatch = (said, target) => said === target || said.replace(/'/g, '') === target.replace(/'/g, '') || (target.length >= 4 && lev(said, target) <= 1);
+  function raStart() {
+    if (!R) return;
+    pauseReader(); closeSheet();
+    $$('.w.said, .w.missed').forEach((e) => e.classList.remove('said', 'missed'));
+    R.ra = { i: R.idx, consumed: 0, scores: [], hard: {} }; R.raFrom = R.idx;
+    raPrepare(R.idx);
+    renderPlayer();
+    SR.start({
+      continuous: true, label: '📖 اقرأ بصوت عالٍ... أتابعك كلمة بكلمة',
+      onPartial: (t) => raFeed(t, false),
+      onFinal: (alts) => raFeed((alts && alts[0]) || '', true),
+      onEnd: () => raEnd()
+    });
+  }
+  function raPrepare(i) {
+    const ra = R && R.ra; if (!ra) return;
+    ra.i = i; setActive(i);
+    const el = $('#s' + i);
+    ra.target = (el ? $$('.w', el) : []).map((w) => ({ el: w, n: normWords(w.dataset.w).join(' ') })).filter((x) => x.n);
+    ra.target.forEach((t) => t.el.classList.remove('said', 'missed'));
+  }
+  function raAlign(words, start) {
+    const ra = R.ra; const hits = new Set(); let pos = 0, lastK = start - 1;
+    for (let k = start; k < words.length && pos < ra.target.length; k++) {
+      for (let j = pos; j < Math.min(ra.target.length, pos + 4); j++) {
+        if (wordMatch(words[k], ra.target[j].n)) { hits.add(j); pos = j + 1; lastK = k; break; }
+      }
+    }
+    return { hits, pos, lastK };
+  }
+  function raFeed(text, isFinal) {
+    if (!R || !R.ra || R.ra.finished) return;
+    const words = normWords(text);
+    for (let guard = 0; guard < 30 && R && R.ra; guard++) {
+      const ra = R.ra; const n = ra.target.length;
+      const res = raAlign(words, ra.consumed);
+      ra.target.forEach((t, j) => t.el.classList.toggle('said', res.hits.has(j)));
+      const complete = n === 0 || res.pos >= n || (res.hits.size / n >= 0.85 && res.hits.has(n - 1));
+      if (complete) { if (!raFinishSentence(res.hits, res.lastK + 1)) return; continue; }
+      if (isFinal) {
+        if (n && res.hits.size / n >= 0.5) raFinishSentence(res.hits, words.length);
+        else if (res.hits.size) { toast('🙂 أعد قراءة الجملة المحدّدة'); raPrepare(ra.i); }
+        if (R && R.ra) R.ra.consumed = 0; // the next utterance starts from zero
+      }
+      return;
+    }
+  }
+  function raFinishSentence(hits, consumedTo) {
+    const ra = R.ra; const n = ra.target.length;
+    ra.target.forEach((t, j) => { if (!hits.has(j)) { t.el.classList.add('missed'); ra.hard[t.n] = (ra.hard[t.n] || 0) + 1; } });
+    const sc = n ? hits.size / n : 1;
+    ra.scores.push(sc); ra.consumed = consumedTo;
+    addPoints(1); recordSkill('speak', sc >= 0.7);
+    if (ra.i + 1 >= R.sents.length) { ra.finished = true; SR.stop(); return false; }
+    raPrepare(ra.i + 1);
+    return true;
+  }
+  function raEnd() {
+    if (!R || !R.ra) return;
+    const ra = R.ra; R.ra = null; renderPlayer();
+    if (!ra.scores.length) { toast('لم أسمع قراءة. اضغط 🎤 «اقرأ أنت» وابدأ القراءة بصوت عالٍ.'); return; }
+    const avg = Math.round(ra.scores.reduce((a, x) => a + x, 0) / ra.scores.length * 100);
+    if (avg > (stats.bestPron || 0)) { stats.bestPron = avg; saveStats(); }
+    const hard = Object.keys(ra.hard).sort((a, b) => ra.hard[b] - ra.hard[a]).slice(0, 10);
+    sheet(`<div class="center"><div style="font-size:42px;font-weight:800;color:${avg >= 80 ? 'var(--ok)' : avg >= 50 ? '#C98A00' : 'var(--danger)'}">${avg}%</div>
+      <b>${ra.finished ? 'أنهيت قراءة النص! 🎉' : 'توقّفت القراءة'}</b>
+      <div class="small muted">قرأت ${ra.scores.length} جملة · الكلمات الخضراء نُطقت بوضوح، والحمراء تحتاج تدريبًا</div></div>
+      ${hard.length ? `<div class="section-title">🔴 كلمات تحتاج تدريبًا</div><div class="chips" style="flex-wrap:wrap">${hard.map((w) => `<button class="chip" data-act="say" data-text="${esc(w)}" data-r="0.6">🔊 <span class="en">${esc(w)}</span></button>`).join('')}</div>` : ''}
+      <div class="actions" style="margin-top:14px"><button class="btn" data-act="raAgain">🎤 أعد القراءة</button><button class="btn secondary" data-act="closeSheet">اقرأ النص بعينيك</button></div>`);
+  }
+
   function renderPlayer() {
     if (!R) return;
     const r = settings.rate;
@@ -1225,7 +1378,8 @@
         <button class="tog ${R.repeat ? 'on' : ''}" data-act="pRepeat" title="تكرار الجملة" aria-label="تكرار">🔁</button>
         <button class="tog ${R.shadow ? 'on' : ''}" data-act="pShadow" title="وقفة للترديد" aria-label="وقفة">🗣️</button>
         <button class="icon-btn" data-act="pPrev" aria-label="السابق">${I.prev}</button>
-        <button class="big" data-act="pPlay" aria-label="تشغيل">${R.playing ? I.pause : I.play}</button>
+        ${R.ra ? `<button class="big rec" data-act="raStop" aria-label="إيقاف القراءة">${I.stop}</button>`
+          : `<button class="big" data-act="pPlay" aria-label="تشغيل">${R.playing ? I.pause : I.play}</button>`}
         <button class="icon-btn" data-act="pNext" aria-label="التالي">${I.next}</button>
         <button class="tog speedbtn ${R.speedOpen ? 'on' : ''}" data-act="pSpeedMenu" dir="ltr" aria-label="السرعة">${r.toFixed(2).replace(/0$/, '')}×</button>
         <button class="tog ${R.hideAr ? '' : 'on'}" data-act="pAr" title="الترجمة" aria-label="الترجمة">ع</button>
@@ -2641,7 +2795,7 @@ Rules for every answer:
         <div class="setting"><div class="grow"><b>إعادة البرنامج من البداية</b><div class="small muted">يحذف تقدّم برنامج 30 يومًا فقط</div></div><button class="btn ghost" data-act="resetProg">إعادة</button></div>
         <div class="setting"><div class="grow"><b>إعادة ضبط كل التقدّم</b><div class="small muted">يحذف الكلمات المحفوظة والتقدّم (لا يحذف كتبك)</div></div><button class="btn danger" data-act="reset">حذف</button></div>
       </div>
-      <p class="center small muted">إنجليزي بالعربي · الإصدار 5.0</p>
+      <p class="center small muted">إنجليزي بالعربي · الإصدار 5.1</p>
     </div>`;
   };
 
@@ -2793,7 +2947,7 @@ Rules for every answer:
       }
       if (R === r) el.remove();
     },
-    pPlay: () => { if (R.playing) pauseReader(); else playReader(R.idx); },
+    pPlay: () => { if (R.ra) { SR.stop(); return; } if (R.playing) pauseReader(); else playReader(R.idx); },
     pNext: () => { const p = R.playing; pauseReader(); const i = Math.min(R.sents.length - 1, R.idx + 1); setActive(i); if (p) playReader(i); },
     pPrev: () => { const p = R.playing; pauseReader(); const i = Math.max(0, R.idx - 1); setActive(i); if (p) playReader(i); },
     pRepeat: () => { R.repeat = !R.repeat; toast(R.repeat ? '🔁 تكرار الجملة الحالية' : 'إيقاف التكرار'); renderPlayer(); },
@@ -2932,6 +3086,13 @@ Rules for every answer:
       render(); say(ST.sents[ST.i].en);
     },
     stRestart: () => { closeSheet(); ST.i = 0; ST.res = null; render(); },
+
+    // in-app listening & read-aloud
+    srStop: () => SR.stop(),
+    raStart: () => raStart(),
+    raFrom: (el) => { setActive(+el.dataset.i); raStart(); },
+    raStop: () => SR.stop(),
+    raAgain: () => { closeSheet(); if (R) { setActive(R.raFrom || 0); raStart(); } },
 
     // learning engine (sessions, placement, profile)
     sOpt: (el) => {

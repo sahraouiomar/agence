@@ -3,7 +3,15 @@
 Application Android (APK) pour **comprendre l'anglais** quand on parle **arabe** (pensée pour un utilisateur tunisien).
 Interface entièrement en arabe, contenu en anglais, traduction arabe phrase par phrase, et audio à **vitesse réglable**.
 
-📥 **APK prêt à installer : [`apk/EnglishArabi.apk`](apk/EnglishArabi.apk)** (version 5.0, Android 8.0+)
+📥 **APK prêt à installer : [`apk/EnglishArabi.apk`](apk/EnglishArabi.apk)** (version 5.1, Android 8.0+)
+
+## Nouveautés de la version 5.1 — Parler en lisant
+
+- 🎙️ **Fini la grande fenêtre Google** qui cachait le texte : la reconnaissance vocale fonctionne maintenant **dans l'application** (API `SpeechRecognizer`). Pendant que vous parlez, une petite bande en bas de l'écran affiche un point rouge, le niveau du micro, les mots reconnus en direct et un bouton ⏹. Le texte reste entièrement visible. Cela vaut pour tous les boutons micro : studio, corrections, dialogues, exercices.
+- 📖 **Mode « Lire à voix haute »** (bouton jaune « 🎤 اقرأ أنت بصوتك » ou « 📖 اقرأ من هنا بصوتك » sous une phrase) :
+  - vous lisez le paragraphe à voix haute, et l'application **suit votre voix mot par mot** : chaque mot prononcé devient vert ;
+  - elle passe toute seule à la phrase suivante, même si vous enchaînez plusieurs phrases sans pause ;
+  - à la fin : votre score, les mots mal prononcés en rouge et la liste des mots à travailler (avec écoute).
 
 ## Nouveautés de la version 5.0 — Toutes les méthodes, adaptées à l'apprenant
 

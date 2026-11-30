@@ -3,7 +3,23 @@
 Application Android (APK) pour **comprendre l'anglais** quand on parle **arabe** (pensée pour un utilisateur tunisien).
 Interface entièrement en arabe, contenu en anglais, traduction arabe phrase par phrase, et audio à **vitesse réglable**.
 
-📥 **APK prêt à installer : [`apk/EnglishArabi.apk`](apk/EnglishArabi.apk)** (version 4.1, Android 8.0+)
+📥 **APK prêt à installer : [`apk/EnglishArabi.apk`](apk/EnglishArabi.apk)** (version 5.0, Android 8.0+)
+
+## Nouveautés de la version 5.0 — Toutes les méthodes, adaptées à l'apprenant
+
+- 🧭 **Profil + test de niveau** au premier lancement : objectif, intérêts, temps par jour, façon préférée d'apprendre, puis 16 questions de niveau A1 à B2. Résultat : votre niveau et un **plan personnel**, avec le programme démarré au bon jour.
+- 🧠 **Session intelligente quotidienne** (10 min) : vos erreurs passées, vos révisions dues, puis un mélange des 4 compétences. Elle donne plus d'exercices à votre compétence la plus faible et à votre façon préférée.
+- Nouveaux exercices générés à partir des textes de votre niveau :
+  - 🧩 **Cloze** : la phrase à trou ;
+  - 🎧 **« Qu'as-tu entendu ? »** : écouter une phrase et choisir son sens ;
+  - ✍️ **traduction inverse** : de l'arabe vers l'anglais, avec correction mot par mot ;
+  - 🗣️ **« dis-la »** : prononcer une phrase et recevoir une note.
+- 💬 **Sentence mining** : enregistrer des phrases entières pendant la lecture et les réviser à l'écoute (FSRS).
+- 🔁 **Révision des erreurs** : chaque mauvaise réponse revient dans la session suivante.
+- 🤖 **IA « discute du texte »** : questions de compréhension (méthode TPRS) après chaque lecture. L'IA connaît aussi votre objectif et vos intérêts.
+- ⭐ **Points, niveaux, 16 badges** et tableau **📊 Ma progression** avec les 4 compétences.
+- 🔔 **Rappel quotidien** à l'heure choisie (notification Android), seulement si vous n'avez pas encore étudié ce jour-là.
+- Détails de la recherche : [`docs/RECHERCHE_GITHUB.md`](docs/RECHERCHE_GITHUB.md).
 
 ## Nouveautés de la version 4.1 — Mode clair / sombre
 

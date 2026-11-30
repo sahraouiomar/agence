@@ -72,6 +72,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             cb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res.resultCode, res.data))
         }
 
+    private val notifLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (!granted) js("window.__native && __native.onNotifDenied && __native.onNotifDenied()")
+        }
+
     private val micLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             val req = pendingMic ?: return@registerForActivityResult
@@ -226,6 +231,26 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         fun setTheme(mode: String, dark: Boolean) {
             getSharedPreferences("ui", MODE_PRIVATE).edit().putString("theme", mode).apply()
             main.post { applySystemBars(if (mode == "auto") systemIsDark() else dark) }
+        }
+
+        /** Daily reminder at hour:minute (hour < 0 = off). askPermission: request the notification permission (Android 13+). */
+        @JavascriptInterface
+        fun setReminder(hour: Int, minute: Int, askPermission: Boolean) {
+            getSharedPreferences(ReminderReceiver.PREFS, MODE_PRIVATE).edit()
+                .putInt(ReminderReceiver.KEY_HOUR, hour).putInt(ReminderReceiver.KEY_MIN, minute).apply()
+            ReminderReceiver.schedule(this@MainActivity)
+            if (askPermission && hour >= 0 && android.os.Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                main.post { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            }
+        }
+
+        /** Called when the learner studies today: the reminder is skipped for the rest of the day. */
+        @JavascriptInterface
+        fun markStudied(streak: Int) {
+            getSharedPreferences(ReminderReceiver.PREFS, MODE_PRIVATE).edit()
+                .putString(ReminderReceiver.KEY_LAST_DAY, ReminderReceiver.today()).putInt(ReminderReceiver.KEY_STREAK, streak).apply()
         }
 
         /** Real night-mode state of the phone (the web page's media query may lag behind). */
